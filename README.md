@@ -1,17 +1,15 @@
-# ForgeShield
+# ForgeShield (`v0.1`)
 
-An end-to-end receipt forgery and duplicate detection pipeline combining OCR, rule-based validation, pixel-level tampering detection, vendor template matching, and risk scoring.
+Automated receipt OCR extraction and rule-based forgery detection pipeline.
 
-## Dataset Setup (SROIE)
+## Phase 1 Capabilities
+- **OCR & Bounding-Box Layout Inspection:** Extracts text and word coordinates using Tesseract OCR (`pytesseract`) and `Pillow`.
+- **Multi-Currency Total Extraction (`src/extract_total.py`):** Locates `TOTAL` rows and parses Indian Rupees (`₹`, `Rs.`, `INR`, including Indian comma grouping like `1,25,000.00`), US Dollars (`$`), and Malaysian Ringgit (`RM`).
+- **Date Extraction (`src/extract_date.py`):** Extracts common receipt date formats (`DD/MM/YYYY`, `DD-MM-YY`, `YYYY-MM-DD`, `04 Dec 2026`).
+- **Rule-Based Validation (`src/rules.py`):** Checks whether the receipt contains a valid calendar date, is not post-dated in the future, and carries a positive numeric total.
+- **CLI Runner (`run_phase1.py`):** Outputs extracted fields and rule results as structured JSON.
 
-ForgeShield uses scanned receipt images from the **ICDAR 2019 SROIE (Scanned Receipts OCR and Information Extraction)** dataset for OCR extraction, rule validation, and synthetic tamper generation.
-
-### License & Attribution
-- **Dataset:** ICDAR 2019 SROIE Competition Dataset (publicly released for academic and non-commercial research/benchmarking).
-- **Source Mirror:** `zzzDavid/ICDAR-2019-SROIE` (public GitHub research mirror).
-- **Storage Policy:** Raw dataset images are stored locally inside `data/` and excluded from version control via `.gitignore`.
-
-### Download Steps (First 50 Receipts)
-1. Activate the project virtual environment:
-   ```cmd
-   .venv\Scripts\activate
+## Quickstart (Windows)
+```cmd
+.venv\Scripts\activate
+python run_phase1.py data/indian_receipts/ap_mart_01.jpg
