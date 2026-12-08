@@ -13,3 +13,13 @@ Automated receipt OCR extraction and rule-based forgery detection pipeline.
 ```cmd
 .venv\Scripts\activate
 python run_phase1.py data/indian_receipts/ap_mart_01.jpg
+```
+
+## Phase 1 Evaluation Benchmark
+Evaluated against 20 ground-truth receipts (`eval/labels.csv`: 18 SROIE + 2 Indian Rupee receipts) using `python evaluate_phase1.py`:
+
+| Field | Correct | Total | Accuracy |
+| :--- | :---: | :---: | :---: |
+| Vendor (top-line OCR baseline) | 12 | 20 | **60.0%** |
+| Date (`src/extract_date.py`) | 18 | 20 | **90.0%** |
+| Total (`src/extract_total.py`) | 16 | 20 | **80.0%** |
