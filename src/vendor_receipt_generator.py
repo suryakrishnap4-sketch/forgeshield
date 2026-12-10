@@ -1,5 +1,4 @@
 import csv
-import json
 import os
 import random
 from dataclasses import dataclass
@@ -10,6 +9,8 @@ from typing import List, Tuple
 import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
+
+from src.tamper_generator import apply_degradation
 
 
 @dataclass
@@ -285,6 +286,52 @@ def render_synthetic_receipt(
     return bgr, gt
 
 
+def generate_vendor_receipt_set(
+    per_shop: int = 30,
+    out_root: Path = Path("data/vendor_receipts"),
+    seed: int = 2026,
+) -> Path:
+    images_dir = out_root / "images"
+    images_dir.mkdir(parents=True, exist_ok=True)
+    rows = []
+
+    for shop_idx, template in enumerate(VENDOR_TEMPLATES):
+        for item_idx in range(per_shop):
+            rec_seed = seed + shop_idx * 1000 + item_idx
+            clean_bgr, gt = render_synthetic_receipt(template, seed=rec_seed)
+            degraded_bgr, _, deg_meta = apply_degradation(clean_bgr, None, seed=rec_seed + 500)
+
+            sample_id = f"{template.vendor_id}_{item_idx:03d}"
+            img_rel = f"data/vendor_receipts/images/{sample_id}.jpg"
+            cv2.imwrite(
+                str(images_dir / f"{sample_id}.jpg"),
+                degraded_bgr,
+                [int(cv2.IMWRITE_JPEG_QUALITY), deg_meta["jpeg_quality"]],
+            )
+
+            rows.append({
+                "sample_id": sample_id,
+                "vendor_id": template.vendor_id,
+                "vendor": gt["vendor"],
+                "date": gt["date"],
+                "total": gt["total"],
+                "invoice_no": gt["invoice_no"],
+                "image_path": img_rel,
+                "jpeg_quality": deg_meta["jpeg_quality"],
+            })
+
+    labels_path = out_root / "labels.csv"
+    with open(labels_path, "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(
+            f,
+            fieldnames=["sample_id", "vendor_id", "vendor", "date", "total", "invoice_no", "image_path", "jpeg_quality"],
+        )
+        writer.writeheader()
+        writer.writerows(rows)
+
+    print(f"Generated {len(rows)} genuine vendor receipts ({per_shop}/shop x {len(VENDOR_TEMPLATES)} shops) -> {labels_path}")
+    return labels_path
+
+
 if __name__ == "__main__":
-    assert len(VENDOR_TEMPLATES) == 10
-    print("10 vendor templates verified:", [render_synthetic_receipt(t, i)[1]["vendor"] for i, t in enumerate(VENDOR_TEMPLATES)])
+    generate_vendor_receipt_set(per_shop=30)
