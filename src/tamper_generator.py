@@ -162,13 +162,72 @@ def digit_replace_edit(
     return forged, mask, meta
 
 
+def copy_move_edit(
+    bgr: np.ndarray,
+    boxes: List[OCRBox],
+    seed: Optional[int] = 42,
+) -> Tuple[np.ndarray, np.ndarray, dict]:
+    rng = random.Random(seed)
+    forged = bgr.copy()
+    mask = np.zeros(bgr.shape[:2], dtype=np.uint8)
+    h_img, w_img = bgr.shape[:2]
+
+    candidates = [b for b in boxes if b.width >= 15 and b.height >= 10]
+    if len(candidates) < 2:
+        raise ValueError("Not enough OCR boxes for copy-move edit.")
+
+    src_box = rng.choice(candidates)
+    dst_candidates = [
+        b for b in candidates
+        if abs(b.y0 - src_box.y0) > src_box.height * 2
+        and b.x0 + src_box.width < w_img - 4
+        and b.y0 + src_box.height < h_img - 4
+    ]
+    if not dst_candidates:
+        raise ValueError("No non-overlapping destination box found for copy-move.")
+
+    dst_box = rng.choice(dst_candidates)
+    patch = bgr[src_box.y0 : src_box.y1, src_box.x0 : src_box.x1].copy()
+    ph, pw = patch.shape[:2]
+
+    dx0, dy0 = dst_box.x0, dst_box.y0
+    dx1, dy1 = dx0 + pw, dy0 + ph
+
+    alpha = np.ones((ph, pw, 1), dtype=np.float32)
+    if ph > 6 and pw > 6:
+        alpha[0:2, :, :] = 0.5
+        alpha[-2:, :, :] = 0.5
+        alpha[:, 0:2, :] = 0.5
+        alpha[:, -2:, :] = 0.5
+
+    roi = forged[dy0:dy1, dx0:dx1].astype(np.float32)
+    blended = (alpha * patch.astype(np.float32) + (1.0 - alpha) * roi).astype(np.uint8)
+    forged[dy0:dy1, dx0:dx1] = blended
+    mask[dy0:dy1, dx0:dx1] = 255
+
+    meta = {
+        "edit_type": "copy_move",
+        "src_text": src_box.text,
+        "dst_overwritten": dst_box.text,
+        "src_box": [src_box.x0, src_box.y0, src_box.x1, src_box.y1],
+        "dst_box": [dx0, dy0, dx1, dy1],
+    }
+    return forged, mask, meta
+
+
 if __name__ == "__main__":
     out_dir = Path("data/tampered")
     out_dir.mkdir(parents=True, exist_ok=True)
     sample_images = sorted(Path("data").rglob("*.jpg")) + sorted(Path("data").rglob("*.png"))
     sample_images = [p for p in sample_images if "tampered" not in p.parts]
     img, ocr_boxes = load_receipt_and_boxes(sample_images[0])
+
     forged_img, tamper_mask, info = digit_replace_edit(img, ocr_boxes)
-    cv2.imwrite(str(out_dir / f"{sample_images[0].stem}_realistic_digit.png"), forged_img)
-    cv2.imwrite(str(out_dir / f"{sample_images[0].stem}_realistic_digit_mask.png"), tamper_mask)
-    print("Realistic digit-replace saved:", info)
+    cv2.imwrite(str(out_dir / f"{sample_images[0].stem}_digit.png"), forged_img)
+    cv2.imwrite(str(out_dir / f"{sample_images[0].stem}_digit_mask.png"), tamper_mask)
+    print("Digit-replace:", info)
+
+    cm_img, cm_mask, cm_info = copy_move_edit(img, ocr_boxes)
+    cv2.imwrite(str(out_dir / f"{sample_images[0].stem}_copymove.png"), cm_img)
+    cv2.imwrite(str(out_dir / f"{sample_images[0].stem}_copymove_mask.png"), cm_mask)
+    print("Copy-move:", cm_info)
