@@ -14,6 +14,13 @@ TESSERACT_CMD = r"C:\Program Files\Tesseract-OCR\tesseract.exe"
 if os.path.exists(TESSERACT_CMD):
     pytesseract.pytesseract.tesseract_cmd = TESSERACT_CMD
 
+FONT_CANDIDATES = [
+    r"C:\Windows\Fonts\consola.ttf",
+    r"C:\Windows\Fonts\lucon.ttf",
+    r"C:\Windows\Fonts\cour.ttf",
+    r"C:\Windows\Fonts\arial.ttf",
+]
+
 
 @dataclass
 class OCRBox:
@@ -57,6 +64,68 @@ def load_receipt_and_boxes(image_path: str | Path) -> Tuple[np.ndarray, List[OCR
     return bgr, boxes
 
 
+def sample_local_style(bgr: np.ndarray, box: OCRBox):
+    h_img, w_img = bgr.shape[:2]
+    pad = 4
+    x0, y0 = max(0, box.x0 - pad), max(0, box.y0 - pad)
+    x1, y1 = min(w_img, box.x1 + pad), min(h_img, box.y1 + pad)
+
+    patch = bgr[y0:y1, x0:x1]
+    gray = cv2.cvtColor(patch, cv2.COLOR_BGR2GRAY)
+
+    bg_thresh = np.percentile(gray, 65)
+    ink_thresh = np.percentile(gray, 15)
+
+    bg_pixels = patch[gray >= bg_thresh]
+    ink_pixels = patch[gray <= ink_thresh]
+
+    bg_bgr = np.median(bg_pixels, axis=0) if len(bg_pixels) > 0 else np.array([245, 245, 245])
+    ink_bgr = np.median(ink_pixels, axis=0) if len(ink_pixels) > 0 else np.array([35, 35, 35])
+
+    bg_rgb = (int(bg_bgr[2]), int(bg_bgr[1]), int(bg_bgr[0]))
+    ink_rgb = (int(ink_bgr[2]), int(ink_bgr[1]), int(ink_bgr[0]))
+
+    font_size = max(10, int(box.height * 1.15))
+    font = ImageFont.load_default()
+    for font_path in FONT_CANDIDATES:
+        if os.path.exists(font_path):
+            font = ImageFont.truetype(font_path, size=font_size)
+            break
+
+    return bg_rgb, ink_rgb, font
+
+
+def render_realistic_replacement(
+    bgr: np.ndarray,
+    box: OCRBox,
+    new_text: str,
+    mask: np.ndarray,
+) -> np.ndarray:
+    forged = bgr.copy()
+    bg_rgb, ink_rgb, font = sample_local_style(forged, box)
+
+    pad = 2
+    x0 = max(0, box.x0 - pad)
+    y0 = max(0, box.y0 - pad)
+    x1 = min(forged.shape[1], box.x1 + pad)
+    y1 = min(forged.shape[0], box.y1 + pad)
+
+    patch_h, patch_w = y1 - y0, x1 - x0
+    bg_bgr = np.array([bg_rgb[2], bg_rgb[1], bg_rgb[0]], dtype=np.float32)
+    noise = np.random.normal(0, 3.0, size=(patch_h, patch_w, 3))
+    filled_patch = np.clip(bg_bgr + noise, 0, 255).astype(np.uint8)
+    forged[y0:y1, x0:x1] = filled_patch
+
+    pil_img = Image.fromarray(cv2.cvtColor(forged, cv2.COLOR_BGR2RGB))
+    draw = ImageDraw.Draw(pil_img)
+    draw.text((box.x0, max(0, box.y0 - 1)), new_text, fill=ink_rgb, font=font)
+    forged = cv2.cvtColor(np.array(pil_img), cv2.COLOR_RGB2BGR)
+
+    forged[y0:y1, x0:x1] = cv2.GaussianBlur(forged[y0:y1, x0:x1], (3, 3), 0.6)
+    mask[y0:y1, x0:x1] = 255
+    return forged
+
+
 def mutate_number_text(text: str, rng: random.Random) -> str:
     chars = list(text)
     digit_indices = [i for i, ch in enumerate(chars) if ch.isdigit()]
@@ -75,7 +144,6 @@ def digit_replace_edit(
     seed: Optional[int] = 42,
 ) -> Tuple[np.ndarray, np.ndarray, dict]:
     rng = random.Random(seed)
-    forged = bgr.copy()
     mask = np.zeros(bgr.shape[:2], dtype=np.uint8)
 
     numeric_boxes = [b for b in boxes if re.search(r"\d+\.\d{2}|\d{2,}", b.text)]
@@ -84,23 +152,13 @@ def digit_replace_edit(
 
     target = rng.choice(numeric_boxes)
     new_text = mutate_number_text(target.text, rng)
-
-    pad = 2
-    x0 = max(0, target.x0 - pad)
-    y0 = max(0, target.y0 - pad)
-    x1 = min(bgr.shape[1], target.x1 + pad)
-    y1 = min(bgr.shape[0], target.y1 + pad)
-
-    forged[y0:y1, x0:x1] = (255, 255, 255)
-    mask[y0:y1, x0:x1] = 255
-
-    pil_img = Image.fromarray(cv2.cvtColor(forged, cv2.COLOR_BGR2RGB))
-    draw = ImageDraw.Draw(pil_img)
-    font = ImageFont.load_default()
-    draw.text((target.x0, target.y0), new_text, fill=(20, 20, 20), font=font)
-
-    forged = cv2.cvtColor(np.array(pil_img), cv2.COLOR_RGB2BGR)
-    meta = {"edit_type": "digit_replace", "orig_text": target.text, "new_text": new_text, "box": [x0, y0, x1, y1]}
+    forged = render_realistic_replacement(bgr, target, new_text, mask)
+    meta = {
+        "edit_type": "digit_replace",
+        "orig_text": target.text,
+        "new_text": new_text,
+        "box": [target.x0, target.y0, target.x1, target.y1],
+    }
     return forged, mask, meta
 
 
@@ -111,6 +169,6 @@ if __name__ == "__main__":
     sample_images = [p for p in sample_images if "tampered" not in p.parts]
     img, ocr_boxes = load_receipt_and_boxes(sample_images[0])
     forged_img, tamper_mask, info = digit_replace_edit(img, ocr_boxes)
-    cv2.imwrite(str(out_dir / f"{sample_images[0].stem}_digit.png"), forged_img)
-    cv2.imwrite(str(out_dir / f"{sample_images[0].stem}_digit_mask.png"), tamper_mask)
-    print("Digit-replace edit saved:", info)
+    cv2.imwrite(str(out_dir / f"{sample_images[0].stem}_realistic_digit.png"), forged_img)
+    cv2.imwrite(str(out_dir / f"{sample_images[0].stem}_realistic_digit_mask.png"), tamper_mask)
+    print("Realistic digit-replace saved:", info)
