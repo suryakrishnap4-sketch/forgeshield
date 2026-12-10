@@ -19,14 +19,13 @@ from src.tamper_generator import (
 def collect_source_receipts() -> List[Path]:
     exts = ("*.jpg", "*.jpeg", "*.png")
     files: List[Path] = []
-    for folder in [Path("data/sroie/img"), Path("data/indian_receipts")]:
+    for folder in [Path("data/sroie"), Path("data/indian_receipts")]:
         if folder.exists():
             for ext in exts:
-                files.extend(sorted(folder.glob(ext)))
+                files.extend(sorted(folder.rglob(ext)))
     if not files:
-        raise FileNotFoundError("No source receipts found in data/sroie/img or data/indian_receipts")
+        raise FileNotFoundError("No source receipts found in data/sroie or data/indian_receipts")
     return files
-
 
 def generate_dataset(
     num_tampered: int = 500,
