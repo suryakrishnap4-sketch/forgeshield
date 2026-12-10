@@ -215,19 +215,91 @@ def copy_move_edit(
     return forged, mask, meta
 
 
+def mutate_date_text(date_str: str, rng: random.Random) -> str:
+    parts = re.split(r"([/-])", date_str)
+    for i, part in enumerate(parts):
+        if part.isdigit() and len(part) in (1, 2):
+            val = int(part)
+            if 1 <= val <= 28:
+                new_val = (val % 28) + 1
+                parts[i] = f"{new_val:0{len(part)}d}"
+                return "".join(parts)
+    return mutate_number_text(date_str, rng)
+
+
+def date_edit(
+    bgr: np.ndarray,
+    boxes: List[OCRBox],
+    seed: Optional[int] = 42,
+) -> Tuple[np.ndarray, np.ndarray, dict]:
+    rng = random.Random(seed)
+    mask = np.zeros(bgr.shape[:2], dtype=np.uint8)
+
+    date_boxes = [b for b in boxes if re.search(r"\d{1,4}[/-]\d{1,2}[/-]\d{2,4}", b.text)]
+    if not date_boxes:
+        raise ValueError("No date OCR boxes found for date edit.")
+
+    target = rng.choice(date_boxes)
+    new_date = mutate_date_text(target.text, rng)
+    forged = render_realistic_replacement(bgr, target, new_date, mask)
+    meta = {
+        "edit_type": "date_edit",
+        "orig_text": target.text,
+        "new_text": new_date,
+        "box": [target.x0, target.y0, target.x1, target.y1],
+    }
+    return forged, mask, meta
+
+
+def inpaint_edit(
+    bgr: np.ndarray,
+    boxes: List[OCRBox],
+    seed: Optional[int] = 42,
+) -> Tuple[np.ndarray, np.ndarray, dict]:
+    rng = random.Random(seed)
+    mask = np.zeros(bgr.shape[:2], dtype=np.uint8)
+
+    candidates = [b for b in boxes if len(b.text) >= 3 and b.width >= 18]
+    if not candidates:
+        raise ValueError("No suitable OCR boxes found for inpaint edit.")
+
+    target = rng.choice(candidates)
+    pad = 3
+    x0 = max(0, target.x0 - pad)
+    y0 = max(0, target.y0 - pad)
+    x1 = min(bgr.shape[1], target.x1 + pad)
+    y1 = min(bgr.shape[0], target.y1 + pad)
+
+    mask[y0:y1, x0:x1] = 255
+    forged = cv2.inpaint(bgr, mask, inpaintRadius=5, flags=cv2.INPAINT_TELEA)
+    forged[y0:y1, x0:x1] = cv2.GaussianBlur(forged[y0:y1, x0:x1], (7, 7), 1.8)
+
+    meta = {
+        "edit_type": "inpaint_erase",
+        "erased_text": target.text,
+        "box": [x0, y0, x1, y1],
+    }
+    return forged, mask, meta
+
+
 if __name__ == "__main__":
     out_dir = Path("data/tampered")
     out_dir.mkdir(parents=True, exist_ok=True)
     sample_images = sorted(Path("data").rglob("*.jpg")) + sorted(Path("data").rglob("*.png"))
     sample_images = [p for p in sample_images if "tampered" not in p.parts]
     img, ocr_boxes = load_receipt_and_boxes(sample_images[0])
+    stem = sample_images[0].stem
 
-    forged_img, tamper_mask, info = digit_replace_edit(img, ocr_boxes)
-    cv2.imwrite(str(out_dir / f"{sample_images[0].stem}_digit.png"), forged_img)
-    cv2.imwrite(str(out_dir / f"{sample_images[0].stem}_digit_mask.png"), tamper_mask)
-    print("Digit-replace:", info)
-
-    cm_img, cm_mask, cm_info = copy_move_edit(img, ocr_boxes)
-    cv2.imwrite(str(out_dir / f"{sample_images[0].stem}_copymove.png"), cm_img)
-    cv2.imwrite(str(out_dir / f"{sample_images[0].stem}_copymove_mask.png"), cm_mask)
-    print("Copy-move:", cm_info)
+    for fn, suffix in [
+        (digit_replace_edit, "digit"),
+        (copy_move_edit, "copymove"),
+        (date_edit, "date"),
+        (inpaint_edit, "inpaint"),
+    ]:
+        try:
+            f_img, f_mask, f_meta = fn(img, ocr_boxes)
+            cv2.imwrite(str(out_dir / f"{stem}_{suffix}.png"), f_img)
+            cv2.imwrite(str(out_dir / f"{stem}_{suffix}_mask.png"), f_mask)
+            print(f"[OK] {suffix}:", f_meta)
+        except ValueError as exc:
+            print(f"[SKIP] {suffix}: {exc}")
