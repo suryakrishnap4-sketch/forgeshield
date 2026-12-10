@@ -146,7 +146,10 @@ def digit_replace_edit(
     rng = random.Random(seed)
     mask = np.zeros(bgr.shape[:2], dtype=np.uint8)
 
-    numeric_boxes = [b for b in boxes if re.search(r"\d+\.\d{2}|\d{2,}", b.text)]
+    numeric_boxes = [
+        b for b in boxes
+        if "/" not in b.text and "-" not in b.text and re.search(r"\d+\.\d{2}|\d{2,}", b.text)
+    ]
     if not numeric_boxes:
         raise ValueError("No numeric OCR boxes found for digit-replace edit.")
 
@@ -282,24 +285,48 @@ def inpaint_edit(
     return forged, mask, meta
 
 
-if __name__ == "__main__":
-    out_dir = Path("data/tampered")
-    out_dir.mkdir(parents=True, exist_ok=True)
-    sample_images = sorted(Path("data").rglob("*.jpg")) + sorted(Path("data").rglob("*.png"))
-    sample_images = [p for p in sample_images if "tampered" not in p.parts]
-    img, ocr_boxes = load_receipt_and_boxes(sample_images[0])
-    stem = sample_images[0].stem
+def apply_degradation(
+    bgr: np.ndarray,
+    mask: Optional[np.ndarray] = None,
+    seed: Optional[int] = None,
+) -> Tuple[np.ndarray, Optional[np.ndarray], dict]:
+    rng = random.Random(seed)
+    np_rng = np.random.default_rng(seed)
+    out = bgr.copy()
+    out_mask = mask.copy() if mask is not None else None
+    h, w = out.shape[:2]
 
-    for fn, suffix in [
-        (digit_replace_edit, "digit"),
-        (copy_move_edit, "copymove"),
-        (date_edit, "date"),
-        (inpaint_edit, "inpaint"),
-    ]:
-        try:
-            f_img, f_mask, f_meta = fn(img, ocr_boxes)
-            cv2.imwrite(str(out_dir / f"{stem}_{suffix}.png"), f_img)
-            cv2.imwrite(str(out_dir / f"{stem}_{suffix}_mask.png"), f_mask)
-            print(f"[OK] {suffix}:", f_meta)
-        except ValueError as exc:
-            print(f"[SKIP] {suffix}: {exc}")
+    angle = rng.uniform(-2.5, 2.5)
+    M = cv2.getRotationMatrix2D((w / 2.0, h / 2.0), angle, 1.0)
+    out = cv2.warpAffine(out, M, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    if out_mask is not None:
+        out_mask = cv2.warpAffine(out_mask, M, (w, h), flags=cv2.INTER_NEAREST, borderValue=0)
+
+    alpha = rng.uniform(0.88, 1.12)
+    beta = rng.uniform(-14.0, 14.0)
+    out = np.clip(out.astype(np.float32) * alpha + beta, 0, 255).astype(np.uint8)
+
+    if rng.random() < 0.65:
+        out = cv2.GaussianBlur(out, (3, 3), rng.uniform(0.3, 0.85))
+
+    sigma = rng.uniform(2.0, 6.5)
+    noise = np_rng.normal(0, sigma, size=out.shape)
+    out = np.clip(out.astype(np.float32) + noise, 0, 255).astype(np.uint8)
+
+    jpeg_quality = rng.choice([55, 65, 75, 85, 92])
+    _, enc = cv2.imencode(".jpg", out, [int(cv2.IMWRITE_JPEG_QUALITY), jpeg_quality])
+    out = cv2.imdecode(enc, cv2.IMREAD_COLOR)
+
+    meta = {
+        "angle": round(angle, 2),
+        "brightness_alpha": round(alpha, 3),
+        "jpeg_quality": jpeg_quality,
+    }
+    return out, out_mask, meta
+
+
+if __name__ == "__main__":
+    sample_images = [p for p in (sorted(Path("data").rglob("*.jpg")) + sorted(Path("data").rglob("*.png"))) if "tampered" not in p.parts]
+    img, _ = load_receipt_and_boxes(sample_images[0])
+    _, _, deg_info = apply_degradation(img, seed=7)
+    print("Day 21 degradation OK:", deg_info)
