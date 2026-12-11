@@ -1,0 +1,34 @@
+{
+  "device": "cpu",
+  "best_val_loss": 0.5235,
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.7498,
+      "train_dice": 0.0006,
+      "val_loss": 9.3985,
+      "val_dice": 0.0014
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.5921,
+      "train_dice": 0.0,
+      "val_loss": 0.5617,
+      "val_dice": 0.0
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.546,
+      "train_dice": 0.0,
+      "val_loss": 0.5375,
+      "val_dice": 0.0
+    },
+    {
+      "epoch": 4,
+      "train_loss": 0.5273,
+      "train_dice": 0.0,
+      "val_loss": 0.5235,
+      "val_dice": 0.0
+    }
+  ]
+}
