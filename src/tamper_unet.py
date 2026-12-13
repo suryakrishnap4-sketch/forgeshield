@@ -1,9 +1,6 @@
 import segmentation_models_pytorch as smp
 import torch
 import torch.nn as nn
-from torch.utils.data import DataLoader
-
-from src.tamper_dataset import TamperDataset
 
 
 class TamperUNet(nn.Module):
@@ -13,12 +10,14 @@ class TamperUNet(nn.Module):
         self,
         encoder_name: str = "resnet34",
         encoder_weights: str | None = "imagenet",
+        in_channels: int = 3,
     ) -> None:
         super().__init__()
+        self.in_channels = in_channels
         self.model = smp.Unet(
             encoder_name=encoder_name,
             encoder_weights=encoder_weights,
-            in_channels=3,
+            in_channels=in_channels,
             classes=1,
         )
 
@@ -32,14 +31,3 @@ class TamperUNet(nn.Module):
         k = max(1, int(probs.shape[1] * top_k_ratio))
         topk_vals, _ = torch.topk(probs, k=k, dim=1)
         return topk_vals.mean(dim=1)
-
-
-if __name__ == "__main__":
-    ds = TamperDataset("data/synthetic/splits/train.csv", max_samples=4)
-    loader = DataLoader(ds, batch_size=4, shuffle=False)
-    imgs, masks, labels = next(iter(loader))
-
-    net = TamperUNet(encoder_name="resnet34", encoder_weights="imagenet")
-    logits = net(imgs)
-    img_scores = net.logits_to_image_score(logits)
-    print(f"Batch forward OK -> input={tuple(imgs.shape)}, logits={tuple(logits.shape)}, img_scores={img_scores.detach().tolist()}")

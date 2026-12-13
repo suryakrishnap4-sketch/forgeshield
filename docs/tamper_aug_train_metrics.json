@@ -1,0 +1,36 @@
+{
+  "device": "cpu",
+  "augment": true,
+  "in_channels": 3,
+  "best_val_loss": 0.5231,
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.7565,
+      "train_dice": 0.0011,
+      "val_loss": 22.3042,
+      "val_dice": 0.0028
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.59,
+      "train_dice": 0.0001,
+      "val_loss": 0.5621,
+      "val_dice": 0.0
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.5445,
+      "train_dice": 0.0,
+      "val_loss": 0.5377,
+      "val_dice": 0.0
+    },
+    {
+      "epoch": 4,
+      "train_loss": 0.5268,
+      "train_dice": 0.0,
+      "val_loss": 0.5231,
+      "val_dice": 0.0
+    }
+  ]
+}

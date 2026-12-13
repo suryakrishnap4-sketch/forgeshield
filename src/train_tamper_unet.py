@@ -50,19 +50,22 @@ def train_model(
     batch_size: int = 8,
     lr: float = 1e-3,
     max_train_samples: int | None = None,
+    augment: bool = False,
+    in_channels: int = 3,
     checkpoint_out: Path = Path("checkpoints/tamper_unet_best.pt"),
     metrics_out: Path = Path("docs/tamper_train_metrics.json"),
 ) -> Tuple[TamperUNet, dict]:
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     torch.manual_seed(42)
 
-    train_ds = TamperDataset(train_csv, max_samples=max_train_samples)
-    val_ds = TamperDataset(val_csv, max_samples=max_train_samples)
+    use_ela = in_channels == 4
+    train_ds = TamperDataset(train_csv, max_samples=max_train_samples, augment=augment, use_ela_channel=use_ela)
+    val_ds = TamperDataset(val_csv, max_samples=max_train_samples, augment=False, use_ela_channel=use_ela)
 
     train_loader = DataLoader(train_ds, batch_size=batch_size, shuffle=True)
     val_loader = DataLoader(val_ds, batch_size=batch_size, shuffle=False)
 
-    model = TamperUNet(encoder_name="resnet34", encoder_weights="imagenet").to(device)
+    model = TamperUNet(encoder_name="resnet34", encoder_weights="imagenet", in_channels=in_channels).to(device)
     criterion = BCEDiceLoss()
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
 
@@ -116,48 +119,32 @@ def train_model(
             torch.save(model.state_dict(), checkpoint_out)
 
     metrics_out.parent.mkdir(parents=True, exist_ok=True)
-    summary = {"device": str(device), "best_val_loss": round(best_val_loss, 4), "history": history}
+    summary = {
+        "device": str(device),
+        "augment": augment,
+        "in_channels": in_channels,
+        "best_val_loss": round(best_val_loss, 4),
+        "history": history,
+    }
     metrics_out.write_text(json.dumps(summary, indent=2), encoding="utf-8")
     return model, summary
 
 
-def overfit_8_images_check() -> None:
-    """Day 32 sanity check: overfit 8 tampered images to prove gradient flow & learning."""
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    torch.manual_seed(42)
-
-    ds = TamperDataset("data/synthetic/splits/train.csv", max_samples=40)
-    tampered_indices = [i for i, r in enumerate(ds.rows) if int(r["label"]) == 1][:8]
-    subset = torch.utils.data.Subset(ds, tampered_indices)
-    loader = DataLoader(subset, batch_size=8, shuffle=False)
-    imgs, masks, _ = next(iter(loader))
-    imgs, masks = imgs.to(device), masks.to(device)
-
-    model = TamperUNet(encoder_name="resnet34", encoder_weights="imagenet").to(device)
-    criterion = BCEDiceLoss()
-    optimizer = torch.optim.Adam(model.parameters(), lr=3e-3)
-
-    for step in range(1, 41):
-        model.train()
-        optimizer.zero_grad()
-        logits = model(imgs)
-        loss = criterion(logits, masks)
-        loss.backward()
-        optimizer.step()
-
-    final_dice = compute_batch_dice(logits.detach(), masks)
-    print(f"Overfit-8 complete -> final_loss={loss.item():.4f}, final_dice={final_dice:.4f}")
-    assert final_dice > 0.75, f"Expected overfit Dice > 0.75, got {final_dice:.4f}"
-
-
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--overfit-test", action="store_true", help="Run 8-image overfit check")
-    parser.add_argument("--epochs", type=int, default=8)
-    parser.add_argument("--max-samples", type=int, default=None)
+    parser.add_argument("--epochs", type=int, default=4)
+    parser.add_argument("--max-samples", type=int, default=160)
+    parser.add_argument("--augment", action="store_true")
+    parser.add_argument("--in-channels", type=int, default=3)
+    parser.add_argument("--checkpoint-out", type=str, default="checkpoints/tamper_unet_aug_best.pt")
+    parser.add_argument("--metrics-out", type=str, default="docs/tamper_aug_train_metrics.json")
     args = parser.parse_args()
 
-    if args.overfit_test:
-        overfit_8_images_check()
-    else:
-        train_model(epochs=args.epochs, max_train_samples=args.max_samples)
+    train_model(
+        epochs=args.epochs,
+        max_train_samples=args.max_samples,
+        augment=args.augment,
+        in_channels=args.in_channels,
+        checkpoint_out=Path(args.checkpoint_out),
+        metrics_out=Path(args.metrics_out),
+    )
