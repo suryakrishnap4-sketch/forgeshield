@@ -6,6 +6,7 @@ import cv2
 import numpy as np
 import timm
 import torch
+from PIL import Image
 
 from src.tamper_dataset import IMAGENET_MEAN, IMAGENET_STD
 
@@ -43,9 +44,10 @@ def embed(image: Union[str, Path, np.ndarray]) -> np.ndarray:
     model = _get_dinov2_encoder()
 
     if model is not None:
-        # DINOv2-small native patch14 resolution: 518x518 (37x37 patches)
-        resized = cv2.resize(rgb, (518, 518), interpolation=cv2.INTER_BICUBIC)
-        norm = (resized.astype(np.float32) / 255.0 - IMAGENET_MEAN) / IMAGENET_STD
+        # DINOv2-small native patch14 resolution: 518x518 via PIL Bicubic
+        pil_resized = Image.fromarray(rgb).resize((518, 518), resample=Image.Resampling.BICUBIC)
+        resized = np.asarray(pil_resized, dtype=np.float32)
+        norm = (resized / 255.0 - IMAGENET_MEAN) / IMAGENET_STD
         tensor = torch.from_numpy(norm.transpose(2, 0, 1)).unsqueeze(0)
         with torch.no_grad():
             feat = model(tensor).squeeze(0).cpu().numpy().astype(np.float32)
