@@ -229,4 +229,4 @@ models/
 *.pt
 *.pth
 .env
-.ipynb_checkpoints/
+.ipynb_checkpoints/checkpoints/
