@@ -230,3 +230,4 @@ models/
 *.pth
 .env
 .ipynb_checkpoints/checkpoints/
+data/vendor_memory/
