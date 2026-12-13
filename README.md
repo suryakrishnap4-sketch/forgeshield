@@ -1,6 +1,6 @@
-# ForgeShield (`v0.4`)
+# ForgeShield (`v0.5`)
 
-Privacy-safe, end-to-end receipt OCR extraction, synthetic tamper generation, and deep-learning forgery localization pipeline.
+Privacy-safe, end-to-end receipt OCR extraction, synthetic tamper generation, deep-learning forgery localization, and vendor template layout anomaly detection pipeline.
 
 ## Phase 1: OCR Extraction & Rule-Based Validation (`v0.1`)
 - **OCR & Bounding-Box Layout Inspection:** Extracts text and word coordinates using Tesseract OCR (`pytesseract`) and `Pillow`.
@@ -44,4 +44,10 @@ Evaluated across 20 ground-truth receipts (`eval/labels.csv`: 18 SROIE + 2 India
 - **Classical Baseline (`src/ela_baseline.py`, `src/eval_ela.py`):** Error Level Analysis achieved **0.5178 AUROC** on validation (`docs/ela_eval.md`), confirming classical DCT residual methods break down under mobile JPEG re-compression and copy-move cloning.
 - **Deep Learning Localizer (`src/tamper_unet.py`, `src/train_tamper_unet.py`):** ResNet34-encoded U-Net trained with combined `BCE + Dice` loss and on-the-fly JPEG/blur forensic augmentations (`docs/per_condition_results.md`, `docs/ela_channel_experiment.md`).
 - **Inference API (`src/tamper_inference.py`):** `predict_tamper(image)` returns image-level fraud confidence, pixel probability map, and BGR heatmap overlay (`docs/tamper_heatmap_examples.png`).
-- **Known Failure Modes:** Very low-resolution receipts (`Q <= 50` with heavy motion blur) and 1-character `inpaint_erase` edits on plain white backgrounds can reduce pixel-level IoU, motivating Phase 4 multi-signal fusion (OCR rule checks + duplicate detection + visual tamper score).
+- **Known Failure Modes:** Very low-resolution receipts (`Q <= 50` with heavy motion blur) and 1-character `inpaint_erase` edits on plain white backgrounds can reduce pixel-level IoU, motivating multi-signal fusion (OCR rule checks + duplicate detection + visual tamper score).
+
+## Phase 4: Vendor Template Memory & Layout Anomaly Detection (`v0.5`)
+- **Vendor Grouping & Normalization (`src/vendor_grouping.py`):** Canonicalizes noisy OCR vendor strings and enforces a cold-start eligibility threshold of **>= 5 genuine receipts** per vendor.
+- **DINOv2-Small Layout Embeddings (`src/vendor_embedder.py`):** Extracts 384-dimensional L2-normalized visual layout embeddings across genuine vendor templates.
+- **Per-Vendor Index & Calibration (`src/vendor_index.py`, `src/vendor_deviation.py`):** Computes top-5 nearest neighbor cosine distances, calibrates each vendor's 95th-percentile spread (`p95`), and maps queries to a calibrated `[0, 1]` layout deviation score.
+- **Impostor Evaluation & Qdrant Upgrade (`src/eval_impostors.py`, `src/qdrant_vendor_store.py`):** Benchmarks impostor detection ROC (`0.6697` AUROC across layout/logo/font shifts in `docs/vendor_impostor_eval.md` and `docs/vendor_impostor_roc.png`) and provides optional Qdrant payload-filtered vector storage (`docs/qdrant_vendor_memory.md`)[cite: 14].
