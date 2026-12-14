@@ -1,6 +1,6 @@
-# ForgeShield (`v0.5`)
+# ForgeShield (`v0.6`)
 
-Privacy-safe, end-to-end receipt OCR extraction, synthetic tamper generation, deep-learning forgery localization, and vendor template layout anomaly detection pipeline.
+Privacy-safe, end-to-end receipt OCR extraction, synthetic tamper generation, deep-learning forgery localization, vendor template layout anomaly detection, and multi-tier duplicate claim detection pipeline.
 
 ## Phase 1: OCR Extraction & Rule-Based Validation (`v0.1`)
 - **OCR & Bounding-Box Layout Inspection:** Extracts text and word coordinates using Tesseract OCR (`pytesseract`) and `Pillow`.
@@ -50,4 +50,21 @@ Evaluated across 20 ground-truth receipts (`eval/labels.csv`: 18 SROIE + 2 India
 - **Vendor Grouping & Normalization (`src/vendor_grouping.py`):** Canonicalizes noisy OCR vendor strings and enforces a cold-start eligibility threshold of **>= 5 genuine receipts** per vendor.
 - **DINOv2-Small Layout Embeddings (`src/vendor_embedder.py`):** Extracts 384-dimensional L2-normalized visual layout embeddings across genuine vendor templates.
 - **Per-Vendor Index & Calibration (`src/vendor_index.py`, `src/vendor_deviation.py`):** Computes top-5 nearest neighbor cosine distances, calibrates each vendor's 95th-percentile spread (`p95`), and maps queries to a calibrated `[0, 1]` layout deviation score.
-- **Impostor Evaluation & Qdrant Upgrade (`src/eval_impostors.py`, `src/qdrant_vendor_store.py`):** Benchmarks impostor detection ROC (`0.6697` AUROC across layout/logo/font shifts in `docs/vendor_impostor_eval.md` and `docs/vendor_impostor_roc.png`) and provides optional Qdrant payload-filtered vector storage (`docs/qdrant_vendor_memory.md`)[cite: 14].
+- **Impostor Evaluation & Qdrant Upgrade (`src/eval_impostors.py`, `src/qdrant_vendor_store.py`):** Benchmarks impostor detection ROC (`0.6697` AUROC across layout/logo/font shifts in `docs/vendor_impostor_eval.md` and `docs/vendor_impostor_roc.png`) and provides optional Qdrant payload-filtered vector storage (`docs/qdrant_vendor_memory.md`).
+
+## Phase 5: Duplicate & Near-Duplicate Claim Detection (`v0.6`)
+- **SQLite Claims Registry (`src/claims_db.py`):** Stores submitted claim IDs, SHA-256 digests, 64-bit 2D-DCT perceptual hashes, 384-d DINOv2 embeddings, extracted receipt fields, and submission timestamps.
+- **Multi-Tier Duplicate Engine (`src/duplicate_hashes.py`, `src/duplicate_embedding.py`, `src/duplicate_tier3.py`, `src/duplicate_detector.py`):**
+  - **Tier 1 (Exact Clone):** Byte-level SHA-256 match.
+  - **Tier 2 (Visual / Layout Near-Duplicate):** 64-bit DCT perceptual hash + DINOv2 cosine similarity tuned at `>= 98%` validation precision (`data/duplicate_thresholds.json`), guarded by **legitimate repeat-purchase protection** (exempting distinct receipt numbers, dates, or `>= 15 min` separated timestamps).
+  - **Tier 3 (Changed-Detail Duplicate):** Flags re-submissions matching canonical vendor, date, and line items with an altered `total` amount, generating plain-language audit explanations.
+
+### Duplicate Detection Benchmark (`src/eval_duplicates.py`, `docs/duplicate_eval.md`)
+Evaluated across exact file clones, compressed/cropped mobile re-captures (`JPEG Q=65`), tampered-total re-submissions, and legitimate repeat purchases:
+
+| Detection Tier | Fixed Precision | Recall | True Positives | False Alarms (Repeat Purchases) |
+| :--- | :---: | :---: | :---: | :---: |
+| Tier 1 (SHA-256 Exact) | **100.0%** | **100.0%** | 25 / 25 | 0 |
+| Tier 2 (pHash + DINOv2 Near-Dup) | **100.0%** | **56.0%** | 14 / 25 | 0 |
+| Tier 3 (Changed-Detail Total) | **100.0%** | **100.0%** | 25 / 25 | 0 |
+| **All Tiers Combined (End-to-End)** | **100.0%** | **85.3%** | **64 / 75** | **0** |
