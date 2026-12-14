@@ -73,7 +73,7 @@ export default function App() {
           runSample(list[0].id);
         }
       })
-      .catch(() => setError("Start FastAPI backend first: uvicorn src.api:app --reload"));
+      .catch(() => { setSamples(OFFLINE_SAMPLES); setResult(OFFLINE_RESULTS["demo-tamper"]); setActiveSampleId("demo-tamper"); });
   }, []);
 
   const runSample = async (id) => {
