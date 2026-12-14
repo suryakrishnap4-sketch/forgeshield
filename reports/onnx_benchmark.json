@@ -1,0 +1,10 @@
+{
+  "checkpoint": "checkpoints\\tamper_unet_aug_best.pt",
+  "in_channels": 3,
+  "onnx_model": "models\\tamper_unet.onnx",
+  "max_abs_diff": 1.1e-07,
+  "outputs_match": true,
+  "pytorch_cpu_ms": 130.75,
+  "onnx_cpu_ms": 71.54,
+  "speedup_x": 1.83
+}
