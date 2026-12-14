@@ -1,5 +1,6 @@
 import json
 import sqlite3
+from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -17,7 +18,7 @@ def get_connection(db_path: Path = DEFAULT_DB_PATH) -> sqlite3.Connection:
 
 
 def init_db(db_path: Path = DEFAULT_DB_PATH) -> None:
-    with get_connection(db_path) as conn:
+    with closing(get_connection(db_path)) as conn:
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS claims (
@@ -50,7 +51,7 @@ def insert_claim(
     emb_json = json.dumps(embedding.astype(float).tolist()) if embedding is not None else None
     fields_json = json.dumps(fields, sort_keys=True)
 
-    with get_connection(db_path) as conn:
+    with closing(get_connection(db_path)) as conn:
         conn.execute(
             """
             INSERT OR REPLACE INTO claims (id, sha256, phash, embedding, fields, submitted_at)
@@ -72,7 +73,7 @@ def insert_claim(
 def fetch_all_claims(db_path: Path = DEFAULT_DB_PATH) -> List[dict]:
     if not db_path.exists():
         return []
-    with get_connection(db_path) as conn:
+    with closing(get_connection(db_path)) as conn:
         rows = conn.execute("SELECT * FROM claims ORDER BY submitted_at ASC").fetchall()
     results = []
     for r in rows:
