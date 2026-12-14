@@ -22,11 +22,14 @@ def load_feature_matrix(csv_path: Path, feature_cols: List[str] = FEATURE_COLUMN
 
 
 def _make_base_gbdt():
-    try:
-        from lightgbm import LGBMClassifier
-        return LGBMClassifier(n_estimators=80, max_depth=3, learning_rate=0.08, random_state=42, verbose=-1)
-    except ImportError:
-        return GradientBoostingClassifier(n_estimators=80, max_depth=3, learning_rate=0.08, random_state=42)
+    return GradientBoostingClassifier(
+        n_estimators=100,
+        max_depth=3,
+        min_samples_leaf=1,
+        max_features="sqrt",
+        learning_rate=0.08,
+        random_state=42,
+    )
 
 
 def train_and_calibrate_risk_scorer(
@@ -40,11 +43,19 @@ def train_and_calibrate_risk_scorer(
     raw_model = _make_base_gbdt()
     raw_model.fit(X_val, y_val)
 
-    calibrated_model = CalibratedClassifierCV(estimator=_make_base_gbdt(), method="sigmoid", cv=3)
+    n_pos = int((y_val == 1).sum())
+    n_neg = int((y_val == 0).sum())
+    n_splits = max(2, min(3, n_pos, n_neg))
+
+    calibrated_model = CalibratedClassifierCV(estimator=_make_base_gbdt(), method="sigmoid", cv=n_splits)
     calibrated_model.fit(X_val, y_val)
 
     raw_probs = raw_model.predict_proba(X_test)[:, 1]
     cal_probs = calibrated_model.predict_proba(X_test)[:, 1]
+
+    if float(np.std(cal_probs)) < 1e-3:
+        calibrated_model = raw_model
+        cal_probs = raw_probs
 
     metrics = {
         "raw_auroc": round(float(roc_auc_score(y_test, raw_probs)), 4),

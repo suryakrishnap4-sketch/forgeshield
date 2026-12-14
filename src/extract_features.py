@@ -171,14 +171,13 @@ def _rephoto(bgr: np.ndarray) -> np.ndarray:
 def extract_split_features(
     split_csv: Path,
     vendor_index: dict,
-    max_rows: int = 80,
+    max_per_class: int = 50,
 ) -> List[dict]:
     with open(split_csv, "r", encoding="utf-8") as f:
         all_rows = list(csv.DictReader(f))
 
-    # Stratified interleave of genuine (label=0) and tampered (label=1) rows
-    neg_rows = [r for r in all_rows if int(r["label"]) == 0][: max_rows // 2]
-    pos_rows = [r for r in all_rows if int(r["label"]) == 1][: max_rows // 2]
+    neg_rows = [r for r in all_rows if int(r["label"]) == 0][:max_per_class]
+    pos_rows = [r for r in all_rows if int(r["label"]) == 1][:max_per_class]
     rows = []
     for i in range(max(len(neg_rows), len(pos_rows))):
         if i < len(neg_rows):
@@ -271,14 +270,16 @@ def save_features_csv(rows: List[dict], out_path: Path) -> None:
 
 def build_all_feature_tables() -> None:
     v_index = _build_vendor_memory(Path("data/synthetic/splits/train.csv"), min_receipts=5)
-    val_rows = extract_split_features(Path("data/synthetic/splits/val.csv"), v_index, max_rows=80)
-    test_rows = extract_split_features(Path("data/synthetic/splits/test.csv"), v_index, max_rows=80)
+    val_rows = extract_split_features(Path("data/synthetic/splits/val.csv"), v_index, max_per_class=50)
+    test_rows = extract_split_features(Path("data/synthetic/splits/test.csv"), v_index, max_per_class=50)
 
     save_features_csv(val_rows, Path("data/features.csv"))
     save_features_csv(val_rows, Path("data/features_val.csv"))
     save_features_csv(test_rows, Path("data/features_test.csv"))
-    print(f"Saved data/features.csv ({len(val_rows)} val rows) and data/features_test.csv ({len(test_rows)} test rows).")
+    pos_v = sum(r["label"] for r in val_rows)
+    pos_t = sum(r["label"] for r in test_rows)
+    print(f"Saved val={len(val_rows)} (pos={pos_v}) and test={len(test_rows)} (pos={pos_t}).")
 
 
 if __name__ == "__main__":
-    build_all_feature_tables()  
+    build_all_feature_tables()
