@@ -37,6 +37,19 @@ API_DB_PATH = Path("data/live_demo_claims.db")
 VENDOR_INDEX: Dict[str, dict] = {}
 VENDOR_SAMPLES: Dict[str, List[str]] = {}
 DEMO_SAMPLES: List[dict] = []
+import hashlib
+import onnxruntime as ort
+
+EMBED_CACHE = {}
+PIPELINE_CACHE = {}
+_ONNX_SESS = None
+
+def _get_onnx_sess():
+    global _ONNX_SESS
+    if _ONNX_SESS is None and Path('models/tamper_unet.onnx').exists():
+        _ONNX_SESS = ort.InferenceSession('models/tamper_unet.onnx', providers=['CPUExecutionProvider'])
+    return _ONNX_SESS
+
 
 
 def _bgr_to_base64(bgr: np.ndarray, max_width: int = 480) -> str:
@@ -210,6 +223,21 @@ def run_full_pipeline(
     hint_vendor: str = "AP MART",
     override_fields: Dict[str, Any] | None = None,
 ) -> dict:
+    _t_req0 = time.perf_counter()
+    _img_hash = hashlib.sha256(bgr.tobytes()).hexdigest()
+    if override_fields is None and _img_hash in PIPELINE_CACHE:
+        _hit = dict(PIPELINE_CACHE[_img_hash])
+        _hit['filename'] = filename
+        _hit['cache_hit'] = True
+        _hit['timings_ms'] = {
+            'ocr_and_rules': 0.0,
+            'unet_tamper': 0.0,
+            'dinov2_vendor': 0.0,
+            'duplicate_check': 0.0,
+            'risk_and_shap': 0.0,
+            'total_ms': round((time.perf_counter() - _t_req0) * 1000.0, 2),
+        }
+        return _hit
     _ensure_initialized()
     t0 = time.perf_counter()
 
@@ -232,7 +260,7 @@ def run_full_pipeline(
 
     # 3. DINOv2 Vendor Template Memory
     t_ven0 = time.perf_counter()
-    emb = embed(bgr)
+    emb = EMBED_CACHE[_img_hash] if _img_hash in EMBED_CACHE else EMBED_CACHE.setdefault(_img_hash, embed(bgr))
     v_known, v_dev = _score_vendor_deviation(fields["vendor"], emb, VENDOR_INDEX)
     closest_imgs = []
     for p in VENDOR_SAMPLES.get(fields["vendor"], [])[:3]:
