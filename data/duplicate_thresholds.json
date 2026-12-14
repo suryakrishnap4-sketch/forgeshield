@@ -1,0 +1,7 @@
+{
+  "phash_cutoff": 10,
+  "embedding_sim_cutoff": 0.92,
+  "val_pairs_evaluated": 30,
+  "pos_sim_p10": 0.9308,
+  "neg_sim_p99": 0.9868
+}
