@@ -1,81 +1,81 @@
 image_path,vendor,condition,edit_type,label,rule_invalid_date,rule_future_date,rule_invalid_total,rule_fail_count,tamper_confidence,tamper_mask_area_ratio,tamper_max_prob,vendor_known,vendor_deviation_score,dup_tier1_exact,dup_tier2_phash_sim,dup_tier2_emb_sim,dup_tier3_changed_total
 data/synthetic/images/clean_0121.jpg,CLEAN,clean,clean,0,0,0,0,0,0.1838,0.0,0.291202,1,0.408921,0,0.0,0.0,0
 data/synthetic/images/tampered_0222.jpg,UNKNOWN VENDOR,clean,inpaint_erase,1,0,0,0,0,0.1096,0.0,0.23039,0,0.0,0,0.40625,0.913186,0
-data/synthetic/images/tampered_0112.jpg,UNKNOWN VENDOR,clean,inpaint_erase,1,0,0,0,0,0.1032,0.0,0.208691,0,0.0,0,0.46875,0.670365,0
 data/synthetic/images/clean_0430.jpg,CLEAN,clean,clean,0,0,0,0,0,0.1208,0.0,0.230961,1,0.354713,0,0.4375,0.90209,0
-data/synthetic/images/tampered_0248.jpg,UNKNOWN VENDOR,clean,inpaint_erase,1,0,0,1,1,0.1122,0.0,0.209471,0,0.0,0,0.5625,0.737366,0
+data/synthetic/images/tampered_0112.jpg,UNKNOWN VENDOR,clean,inpaint_erase,1,0,0,0,0,0.1032,0.0,0.208691,0,0.0,0,0.46875,0.670365,0
 data/synthetic/images/clean_0216.jpg,CLEAN,clean,clean,0,0,0,0,0,0.1031,0.0,0.209484,1,0.264125,0,0.46875,0.699313,0
+data/synthetic/images/tampered_0248.jpg,UNKNOWN VENDOR,clean,inpaint_erase,1,0,0,0,0,0.1038,0.0,0.209721,0,0.0,0,0.875,0.991384,0
 data/synthetic/images/clean_0157.jpg,CLEAN,clean,clean,0,0,0,0,0,0.0993,0.0,0.209093,1,0.240967,0,0.5625,0.856894,0
+data/synthetic/images/tampered_0216.jpg,UNKNOWN VENDOR,clean,digit_replace,1,0,0,0,0,0.1057,0.0,0.209495,0,0.0,0,1.0,0.978342,1
 data/synthetic/images/clean_0411.jpg,CLEAN,clean,clean,0,0,0,0,0,0.103,0.0,0.208719,1,0.565345,0,0.71875,0.722903,0
-data/synthetic/images/tampered_0216.jpg,UNKNOWN VENDOR,clean,digit_replace,1,0,0,0,0,0.1057,0.0,0.209495,0,0.0,0,1.0,0.978342,0
+data/synthetic/images/tampered_0121.jpg,UNKNOWN VENDOR,clean,digit_replace,1,0,0,0,0,0.1255,0.0,0.229574,0,0.0,0,0.96875,0.985821,0
 data/synthetic/images/clean_0404.jpg,CLEAN,clean,clean,0,0,0,0,0,0.1063,0.0,0.209043,1,0.337145,0,0.65625,0.884243,0
-data/synthetic/images/tampered_0121.jpg,UNKNOWN VENDOR,clean,digit_replace,1,0,0,0,0,0.1149,0.0,0.209773,0,0.0,0,0.84375,0.971243,0
-data/synthetic/images/clean_0268.jpg,CLEAN,clean,clean,0,0,0,0,0,0.1031,0.0,0.209048,1,0.219342,0,1.0,0.981152,0
 data/synthetic/images/tampered_0059.jpg,UNKNOWN VENDOR,clean,date_edit,1,0,1,0,1,0.1017,0.0,0.208945,0,0.0,0,0.59375,0.850436,0
+data/synthetic/images/clean_0268.jpg,CLEAN,clean,clean,0,0,0,0,0,0.1031,0.0,0.209048,1,0.219342,0,1.0,0.981152,0
+data/synthetic/images/tampered_0111.jpg,UNKNOWN VENDOR,clean,date_edit,1,0,1,0,1,0.1006,0.0,0.208574,0,0.0,0,0.59375,0.896197,0
 data/synthetic/images/clean_0329.jpg,CLEAN,clean,clean,0,0,0,0,0,0.1627,0.0,0.327457,1,0.403789,0,0.875,0.955125,0
-data/synthetic/images/tampered_0111.jpg,UNKNOWN VENDOR,clean,date_edit,1,0,0,0,0,0.1006,0.0,0.208574,0,0.0,0,0.59375,0.896197,1
 data/synthetic/images/tampered_0404.jpg,UNKNOWN VENDOR,clean,digit_replace,1,0,0,0,0,0.1273,0.0,0.227317,0,0.0,0,0.90625,0.988118,0
 data/synthetic/images/clean_0015.jpg,CLEAN,clean,clean,0,0,0,0,0,0.116,0.0,0.22725,1,0.38198,0,0.625,0.899056,0
 data/synthetic/images/tampered_0017.jpg,UNKNOWN VENDOR,clean,inpaint_erase,1,0,0,0,0,0.1471,0.0,0.243539,0,0.0,0,0.96875,0.996063,0
 data/synthetic/images/clean_0326.jpg,CLEAN,clean,clean,0,0,0,0,0,0.0998,0.0,0.225212,1,0.352637,0,0.90625,0.979606,0
 data/synthetic/images/tampered_0196.jpg,UNKNOWN VENDOR,clean,inpaint_erase,1,0,0,0,0,0.1095,0.0,0.209152,0,0.0,0,0.875,0.907652,0
-data/synthetic/images/tampered_0485.jpg,UNKNOWN VENDOR,clean,digit_replace,1,0,0,0,0,0.1094,0.0,0.224264,0,0.0,0,0.84375,0.978144,0
-data/synthetic/images/tampered_0223.jpg,UNKNOWN VENDOR,clean,copy_move,1,0,0,0,0,0.1248,0.0,0.228769,0,0.0,0,0.90625,0.955003,1
-data/synthetic/images/tampered_0014.jpg,UNKNOWN VENDOR,clean,inpaint_erase,1,0,0,0,0,0.1198,0.0,0.231356,0,0.0,0,0.9375,0.984458,0
 data/synthetic/images/clean_0066.jpg,CLEAN,clean,clean,0,0,0,0,0,0.125,0.0,0.23187,1,0.345258,0,0.96875,0.990317,0
-data/synthetic/images/tampered_0277.jpg,UNKNOWN VENDOR,clean,inpaint_erase,1,0,0,1,1,0.1793,0.0,0.290322,0,0.0,0,0.96875,0.992582,0
+data/synthetic/images/tampered_0485.jpg,UNKNOWN VENDOR,clean,digit_replace,1,0,0,0,0,0.1197,0.0,0.228984,0,0.0,0,0.96875,0.996542,1
 data/synthetic/images/clean_0099.jpg,CLEAN,clean,clean,0,0,0,0,0,0.1038,0.0,0.209457,1,0.452117,0,0.96875,0.892224,0
-data/synthetic/images/tampered_0267.jpg,UNKNOWN VENDOR,clean,date_edit,1,0,1,0,1,0.1012,0.0,0.209105,0,0.0,0,0.6875,0.905929,0
-data/synthetic/images/tampered_0469.jpg,UNKNOWN VENDOR,clean,inpaint_erase,1,0,0,0,0,0.0991,0.0,0.209236,0,0.0,0,0.9375,0.93157,0
-data/synthetic/images/tampered_0274.jpg,UNKNOWN VENDOR,clean,inpaint_erase,1,0,0,0,0,0.1009,0.0,0.228343,0,0.0,0,0.9375,0.997309,1
-data/synthetic/images/tampered_0423.jpg,UNKNOWN VENDOR,clean,inpaint_erase,1,0,0,0,0,0.1032,0.0,0.209153,0,0.0,0,0.65625,0.900707,0
-data/synthetic/images/tampered_0209.jpg,UNKNOWN VENDOR,clean,digit_replace,1,0,0,0,0,0.1033,0.0,0.209453,0,0.0,0,0.96875,0.903382,0
-data/synthetic/images/tampered_0463.jpg,UNKNOWN VENDOR,clean,date_edit,1,0,1,0,1,0.1039,0.0,0.209314,0,0.0,0,1.0,0.94104,0
+data/synthetic/images/tampered_0223.jpg,UNKNOWN VENDOR,clean,copy_move,1,0,0,0,0,0.1248,0.0,0.228769,0,0.0,0,0.90625,0.955003,0
 data/synthetic/images/clean_0007.jpg,CLEAN,clean,clean,0,0,0,0,0,0.1017,0.0,0.209134,1,0.484118,0,0.65625,0.875964,0
-data/synthetic/images/tampered_0015.jpg,UNKNOWN VENDOR,clean,digit_replace,1,0,0,0,0,0.1265,0.0,0.22762,0,0.0,0,0.96875,0.968777,0
-data/synthetic/images/tampered_0430.jpg,UNKNOWN VENDOR,clean,copy_move,1,0,0,0,0,0.0967,0.0,0.226351,0,0.0,0,0.9375,0.992154,0
-data/synthetic/images/tampered_0261.jpg,UNKNOWN VENDOR,clean,inpaint_erase,1,0,0,0,0,0.1078,0.0,0.209115,0,0.0,0,0.875,0.973713,0
-data/synthetic/images/tampered_0047.jpg,UNKNOWN VENDOR,clean,digit_replace,1,0,0,0,0,0.1036,0.0,0.209262,0,0.0,0,1.0,0.932674,0
-data/synthetic/images/tampered_0482.jpg,UNKNOWN VENDOR,clean,copy_move,1,0,0,0,0,0.0985,0.0,0.227609,0,0.0,0,0.9375,0.995198,0
-data/synthetic/images/tampered_0151.jpg,UNKNOWN VENDOR,clean,date_edit,1,0,1,0,1,0.1026,0.0,0.209053,0,0.0,0,1.0,0.906429,0
-data/synthetic/images/tampered_0007.jpg,UNKNOWN VENDOR,clean,copy_move,1,0,0,0,0,0.1044,0.0,0.209073,0,0.0,0,0.90625,0.91323,0
-data/synthetic/images/tampered_0476.jpg,UNKNOWN VENDOR,clean,copy_move,1,0,0,0,0,0.1078,0.0,0.209115,0,0.0,0,0.875,0.973713,0
-data/synthetic/images/tampered_0171.jpg,UNKNOWN VENDOR,clean,copy_move,1,0,0,0,0,0.1089,0.0,0.211292,0,0.0,0,0.9375,0.967886,0
+data/synthetic/images/tampered_0014.jpg,UNKNOWN VENDOR,clean,inpaint_erase,1,0,0,0,0,0.1078,0.0,0.209115,0,0.0,0,0.875,0.973713,0
 data/synthetic/images/clean_0424.jpg,CLEAN,clean,clean,0,0,0,0,0,0.1028,0.0,0.209037,1,0.305507,0,1.0,0.973279,0
-data/synthetic/images/tampered_0203.jpg,UNKNOWN VENDOR,clean,copy_move,1,0,0,0,0,0.1027,0.0,0.209017,0,0.0,0,1.0,0.958555,0
-data/synthetic/images/tampered_0118.jpg,UNKNOWN VENDOR,clean,digit_replace,1,0,0,0,0,0.1232,0.0,0.231165,0,0.0,0,0.9375,0.994197,0
-data/synthetic/images/tampered_0381.jpg,UNKNOWN VENDOR,clean,digit_replace,1,0,0,0,0,0.1035,0.0,0.209312,0,0.0,0,0.875,0.98608,0
-data/synthetic/images/tampered_0119.jpg,UNKNOWN VENDOR,clean,inpaint_erase,1,0,0,0,0,0.1263,0.0,0.230178,0,0.0,0,0.9375,0.989515,0
+data/synthetic/images/tampered_0277.jpg,UNKNOWN VENDOR,clean,inpaint_erase,1,0,0,0,0,0.1793,0.0,0.290322,0,0.0,0,0.96875,0.992582,0
 data/synthetic/images/clean_0476.jpg,CLEAN,clean,clean,0,0,0,0,0,0.1036,0.0,0.208966,1,0.259544,0,0.9375,0.963694,0
-data/synthetic/images/tampered_0275.jpg,UNKNOWN VENDOR,clean,inpaint_erase,1,0,0,1,1,0.1249,0.0,0.230752,0,0.0,0,0.90625,0.948948,0
-data/synthetic/images/tampered_0040.jpg,UNKNOWN VENDOR,clean,copy_move,1,0,0,0,0,0.1089,0.0,0.210109,0,0.0,0,0.90625,0.976366,1
+data/synthetic/images/tampered_0267.jpg,UNKNOWN VENDOR,clean,date_edit,1,0,1,0,1,0.1012,0.0,0.209105,0,0.0,0,0.96875,0.928906,0
 data/synthetic/images/clean_0255.jpg,CLEAN,clean,clean,0,0,0,0,0,0.1057,0.0,0.209373,1,0.529753,0,1.0,0.961105,0
+data/synthetic/images/tampered_0469.jpg,UNKNOWN VENDOR,clean,inpaint_erase,1,0,0,0,0,0.0991,0.0,0.209236,0,0.0,0,0.9375,0.93157,0
 data/synthetic/images/clean_0209.jpg,CLEAN,clean,clean,0,0,0,0,0,0.0991,0.0,0.208888,1,0.30541,0,0.96875,0.959712,0
+data/synthetic/images/tampered_0274.jpg,UNKNOWN VENDOR,clean,inpaint_erase,1,0,0,0,0,0.1009,0.0,0.228343,0,0.0,0,0.9375,0.997309,0
 data/synthetic/images/clean_0144.jpg,CLEAN,clean,clean,0,0,0,0,0,0.1056,0.0,0.209359,1,0.34157,0,0.90625,0.971779,0
+data/synthetic/images/tampered_0423.jpg,UNKNOWN VENDOR,clean,inpaint_erase,1,0,0,0,0,0.1166,0.0,0.210769,0,0.0,0,0.875,0.942118,0
 data/synthetic/images/clean_0319.jpg,CLEAN,clean,clean,0,0,0,0,0,0.1046,0.0,0.208446,1,0.301912,0,0.90625,0.901972,0
+data/synthetic/images/tampered_0209.jpg,UNKNOWN VENDOR,clean,digit_replace,1,0,0,0,0,0.0988,0.0,0.209006,0,0.0,0,0.96875,0.971081,0
 data/synthetic/images/clean_0163.jpg,CLEAN,clean,clean,0,0,0,0,0,0.104,0.0,0.209034,1,0.407015,0,0.96875,0.960671,0
+data/synthetic/images/tampered_0463.jpg,UNKNOWN VENDOR,clean,date_edit,1,0,1,0,1,0.1039,0.0,0.209314,0,0.0,0,1.0,0.970065,0
 data/synthetic/images/clean_0118.jpg,CLEAN,clean,clean,0,0,0,0,0,0.1045,0.0,0.228223,1,0.347646,0,0.96875,0.994767,0
-data/synthetic/images/tampered_0329.jpg,UNKNOWN VENDOR,clean,digit_replace,1,0,0,0,0,0.1257,0.0,0.229943,0,0.0,0,1.0,0.991886,1
+data/synthetic/images/tampered_0015.jpg,UNKNOWN VENDOR,clean,digit_replace,1,0,0,0,0,0.1265,0.0,0.22762,0,0.0,0,0.96875,0.968777,0
 data/synthetic/images/clean_0327.jpg,CLEAN,clean,clean,0,0,0,0,0,0.1106,0.0,0.217595,1,0.354828,0,0.96875,0.991793,0
+data/synthetic/images/tampered_0430.jpg,UNKNOWN VENDOR,clean,copy_move,1,0,0,0,0,0.0967,0.0,0.226351,0,0.0,0,0.9375,0.993445,0
 data/synthetic/images/clean_0151.jpg,CLEAN,clean,clean,0,0,0,0,0,0.0951,0.0,0.209953,1,0.517579,0,1.0,0.99203,0
+data/synthetic/images/tampered_0261.jpg,UNKNOWN VENDOR,clean,inpaint_erase,1,0,0,0,0,0.1052,0.0,0.210003,0,0.0,0,1.0,0.987051,0
 data/synthetic/images/clean_0475.jpg,CLEAN,clean,clean,0,0,0,0,0,0.1003,0.0,0.209054,1,0.321867,0,0.96875,0.960521,0
+data/synthetic/images/tampered_0047.jpg,UNKNOWN VENDOR,clean,digit_replace,1,0,0,0,0,0.1036,0.0,0.209262,0,0.0,0,1.0,0.948104,0
 data/synthetic/images/clean_0060.jpg,CLEAN,clean,clean,0,0,0,0,0,0.103,0.0,0.209111,1,0.25183,0,1.0,0.977324,0
+data/synthetic/images/tampered_0482.jpg,UNKNOWN VENDOR,clean,copy_move,1,0,0,0,0,0.0985,0.0,0.227609,0,0.0,0,0.9375,0.9962,1
 data/synthetic/images/clean_0225.jpg,CLEAN,clean,clean,0,0,0,0,0,0.1257,0.0,0.227281,1,0.388446,0,0.9375,0.987357,0
-data/synthetic/images/tampered_0225.jpg,UNKNOWN VENDOR,clean,digit_replace,1,0,0,0,0,0.1681,0.0,0.240447,0,0.0,0,1.0,0.989797,0
+data/synthetic/images/tampered_0151.jpg,UNKNOWN VENDOR,clean,date_edit,1,0,1,0,1,0.1026,0.0,0.209053,0,0.0,0,1.0,0.926475,0
 data/synthetic/images/clean_0196.jpg,CLEAN,clean,clean,0,0,0,0,0,0.1037,0.0,0.208966,1,0.286094,0,0.9375,0.925198,0
+data/synthetic/images/tampered_0007.jpg,UNKNOWN VENDOR,clean,copy_move,1,0,0,0,0,0.1044,0.0,0.209073,0,0.0,0,1.0,0.972214,0
 data/synthetic/images/clean_0001.jpg,CLEAN,clean,clean,0,0,0,0,0,0.0987,0.0,0.209617,1,0.316404,0,0.9375,0.979538,0
+data/synthetic/images/tampered_0476.jpg,UNKNOWN VENDOR,clean,copy_move,1,0,0,0,0,0.1126,0.0,0.209446,0,0.0,0,0.84375,0.977383,0
 data/synthetic/images/clean_0365.jpg,CLEAN,clean,clean,0,0,0,0,0,0.099,0.0,0.210261,1,0.236347,0,1.0,0.991831,0
+data/synthetic/images/tampered_0171.jpg,UNKNOWN VENDOR,clean,copy_move,1,0,0,0,0,0.1089,0.0,0.211292,0,0.0,0,0.9375,0.969185,0
 data/synthetic/images/clean_0047.jpg,CLEAN,clean,clean,0,0,0,0,0,0.1039,0.0,0.209012,1,0.673526,0,1.0,0.966576,0
-data/synthetic/images/tampered_0417.jpg,UNKNOWN VENDOR,clean,date_edit,1,0,1,0,1,0.0993,0.0,0.209066,0,0.0,0,0.96875,0.982524,0
+data/synthetic/images/tampered_0203.jpg,UNKNOWN VENDOR,clean,copy_move,1,0,0,0,0,0.1027,0.0,0.209017,0,0.0,0,1.0,0.958555,0
 data/synthetic/images/clean_0423.jpg,CLEAN,clean,clean,0,0,0,0,0,0.1014,0.0,0.210348,1,0.427489,0,1.0,0.949952,0
+data/synthetic/images/tampered_0118.jpg,UNKNOWN VENDOR,clean,digit_replace,1,0,0,0,0,0.1232,0.0,0.231165,0,0.0,0,0.9375,0.994691,0
 data/synthetic/images/clean_0300.jpg,CLEAN,clean,clean,0,0,0,0,0,0.1107,0.0,0.209495,1,0.298626,0,0.96875,0.981228,0
+data/synthetic/images/tampered_0381.jpg,UNKNOWN VENDOR,clean,digit_replace,1,0,0,0,0,0.1265,0.0,0.230245,0,0.0,0,0.96875,0.987529,1
 data/synthetic/images/clean_0105.jpg,CLEAN,clean,clean,0,0,0,0,0,0.0987,0.0,0.208687,1,0.354467,0,0.90625,0.972575,0
-data/synthetic/images/tampered_0431.jpg,UNKNOWN VENDOR,clean,copy_move,1,0,0,0,0,0.1404,0.0,0.226664,0,0.0,0,0.96875,0.98191,0
-data/synthetic/images/tampered_0378.jpg,UNKNOWN VENDOR,clean,copy_move,1,0,0,0,0,0.1015,0.0,0.22944,0,0.0,0,0.96875,0.993513,0
+data/synthetic/images/tampered_0119.jpg,UNKNOWN VENDOR,clean,inpaint_erase,1,0,0,0,0,0.1002,0.0,0.20904,0,0.0,0,0.8125,0.976576,0
 data/synthetic/images/clean_0092.jpg,CLEAN,clean,clean,0,0,0,0,0,0.1037,0.0,0.208917,1,0.263592,0,0.96875,0.978611,0
-data/synthetic/images/tampered_0411.jpg,UNKNOWN VENDOR,clean,copy_move,1,0,0,0,0,0.0963,0.0,0.210904,0,0.0,0,1.0,0.958621,0
+data/synthetic/images/tampered_0275.jpg,UNKNOWN VENDOR,clean,inpaint_erase,1,0,0,0,0,0.1249,0.0,0.230752,0,0.0,0,0.9375,0.964215,0
 data/synthetic/images/clean_0164.jpg,CLEAN,clean,clean,0,0,0,0,0,0.1036,0.0,0.209299,1,0.344228,0,1.0,0.988505,0
+data/synthetic/images/tampered_0040.jpg,UNKNOWN VENDOR,clean,copy_move,1,0,0,0,0,0.1089,0.0,0.210109,0,0.0,0,0.9375,0.994714,0
 data/synthetic/images/clean_0417.jpg,CLEAN,clean,clean,0,0,0,0,0,0.0986,0.0,0.209035,1,0.295515,0,0.90625,0.980193,0
+data/synthetic/images/tampered_0329.jpg,UNKNOWN VENDOR,clean,digit_replace,1,0,0,0,0,0.1257,0.0,0.229943,0,0.0,0,1.0,0.99532,0
 data/synthetic/images/clean_0203.jpg,CLEAN,clean,clean,0,0,0,0,0,0.1033,0.0,0.209529,1,0.533151,0,1.0,0.976481,0
-data/synthetic/images/tampered_0173.jpg,UNKNOWN VENDOR,clean,digit_replace,1,0,0,0,0,0.1104,0.0,0.228249,0,0.0,0,0.96875,0.988283,0
+data/synthetic/images/tampered_0225.jpg,UNKNOWN VENDOR,clean,digit_replace,1,0,0,0,0,0.1681,0.0,0.240447,0,0.0,0,1.0,0.989797,0
 data/synthetic/images/clean_0463.jpg,CLEAN,clean,clean,0,0,0,0,0,0.1043,0.0,0.209709,1,0.584394,0,1.0,0.939057,0
+data/synthetic/images/tampered_0417.jpg,UNKNOWN VENDOR,clean,date_edit,1,0,0,0,0,0.1041,0.0,0.20965,0,0.0,0,1.0,0.983282,0
+data/synthetic/images/clean_0053.jpg,CLEAN,clean,clean,0,0,0,0,0,0.0984,0.0,0.209049,1,0.267298,0,0.9375,0.974567,0
+data/synthetic/images/tampered_0431.jpg,UNKNOWN VENDOR,clean,copy_move,1,0,0,0,0,0.1404,0.0,0.226664,0,0.0,0,0.96875,0.98191,1
+data/synthetic/images/clean_0313.jpg,CLEAN,clean,clean,0,0,0,0,0,0.0985,0.0,0.20899,1,0.305287,0,0.96875,0.993513,0
+data/synthetic/images/tampered_0378.jpg,UNKNOWN VENDOR,clean,copy_move,1,0,0,0,0,0.1015,0.0,0.22944,0,0.0,0,0.96875,0.993513,0

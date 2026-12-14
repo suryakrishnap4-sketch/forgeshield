@@ -174,7 +174,17 @@ def extract_split_features(
     max_rows: int = 80,
 ) -> List[dict]:
     with open(split_csv, "r", encoding="utf-8") as f:
-        rows = list(csv.DictReader(f))[:max_rows]
+        all_rows = list(csv.DictReader(f))
+
+    # Stratified interleave of genuine (label=0) and tampered (label=1) rows
+    neg_rows = [r for r in all_rows if int(r["label"]) == 0][: max_rows // 2]
+    pos_rows = [r for r in all_rows if int(r["label"]) == 1][: max_rows // 2]
+    rows = []
+    for i in range(max(len(neg_rows), len(pos_rows))):
+        if i < len(neg_rows):
+            rows.append(neg_rows[i])
+        if i < len(pos_rows):
+            rows.append(pos_rows[i])
 
     records = []
     prior_hashes = []
@@ -271,4 +281,4 @@ def build_all_feature_tables() -> None:
 
 
 if __name__ == "__main__":
-    build_all_feature_tables()
+    build_all_feature_tables()  
