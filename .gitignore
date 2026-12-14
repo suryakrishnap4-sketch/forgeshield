@@ -231,3 +231,4 @@ models/
 .env
 .ipynb_checkpoints/checkpoints/
 data/vendor_memory/
+data/claims.db
