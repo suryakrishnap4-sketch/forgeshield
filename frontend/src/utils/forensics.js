@@ -1,6 +1,8 @@
 const MAX_ANALYSIS_DIMENSION = 1400;
 const VAULT_KEY = "forgeshield.receipt-vault.v1";
+const TRANSPARENT_PIXEL = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
 const KNOWN_SIGNATURES = ["Photoshop", "Canva", "GIMP", "Lavf", "Exif", "JFIF", "WhatsApp"];
+let memoryVault = [];
 const COMMON_SCREENSHOT_SIZES = new Set([
   "720x1280", "1080x1920", "1170x2532", "1179x2556", "1242x2688",
   "1284x2778", "1290x2796", "1440x3200", "1920x1080", "2560x1440"
@@ -61,88 +63,101 @@ function canvasToJpeg(canvas, quality) {
 }
 
 async function analyzeCanvasEla(canvas) {
-  const width = canvas.width;
-  const height = canvas.height;
-  const count = width * height;
-  const originalContext = canvas.getContext("2d", { willReadFrequently: true });
-  if (!originalContext) throw new Error("This browser could not read image pixels for ELA.");
-  const original = originalContext.getImageData(0, 0, width, height).data;
-
-  const jpeg = await canvasToJpeg(canvas, 0.9);
-  const jpegUrl = URL.createObjectURL(jpeg);
-  let recompressedImage;
   try {
-    recompressedImage = await imageFromUrl(jpegUrl);
-  } finally {
-    URL.revokeObjectURL(jpegUrl);
-  }
+    const width = canvas.width;
+    const height = canvas.height;
+    const count = width * height;
+    const originalContext = canvas.getContext("2d", { willReadFrequently: true });
+    if (!originalContext) throw new Error("This browser could not read image pixels for ELA.");
+    const original = originalContext.getImageData(0, 0, width, height).data;
 
-  const recompressedCanvas = document.createElement("canvas");
-  recompressedCanvas.width = width;
-  recompressedCanvas.height = height;
-  const recompressedContext = recompressedCanvas.getContext("2d", { willReadFrequently: true });
-  if (!recompressedContext) throw new Error("This browser could not compare re-encoded image pixels.");
-  recompressedContext.drawImage(recompressedImage, 0, 0, width, height);
-  const recompressed = recompressedContext.getImageData(0, 0, width, height).data;
+    const jpeg = await canvasToJpeg(canvas, 0.9);
+    const jpegUrl = URL.createObjectURL(jpeg);
+    let recompressedImage;
+    try {
+      recompressedImage = await imageFromUrl(jpegUrl);
+    } finally {
+      URL.revokeObjectURL(jpegUrl);
+    }
 
-  const differences = new Uint8Array(count);
-  let sum = 0;
-  let sumSquares = 0;
-  for (let pixel = 0; pixel < count; pixel += 1) {
-    const offset = pixel * 4;
-    const difference = Math.round(
-      (Math.abs(original[offset] - recompressed[offset])
-        + Math.abs(original[offset + 1] - recompressed[offset + 1])
-        + Math.abs(original[offset + 2] - recompressed[offset + 2])) / 3
+    const recompressedCanvas = document.createElement("canvas");
+    recompressedCanvas.width = width;
+    recompressedCanvas.height = height;
+    const recompressedContext = recompressedCanvas.getContext("2d", { willReadFrequently: true });
+    if (!recompressedContext) throw new Error("This browser could not compare re-encoded image pixels.");
+    recompressedContext.drawImage(recompressedImage, 0, 0, width, height);
+    const recompressed = recompressedContext.getImageData(0, 0, width, height).data;
+
+    const differences = new Uint8Array(count);
+    let sum = 0;
+    let sumSquares = 0;
+    for (let pixel = 0; pixel < count; pixel += 1) {
+      const offset = pixel * 4;
+      const difference = Math.round(
+        (Math.abs(original[offset] - recompressed[offset])
+          + Math.abs(original[offset + 1] - recompressed[offset + 1])
+          + Math.abs(original[offset + 2] - recompressed[offset + 2])) / 3
+      );
+      differences[pixel] = difference;
+      sum += difference;
+      sumSquares += difference * difference;
+    }
+
+    const meanDifference = sum / count;
+    const deviation = Math.sqrt(Math.max(0, sumSquares / count - meanDifference * meanDifference));
+    const threshold = Math.max(12, meanDifference + deviation * 1.65);
+    let changedPixels = 0;
+    const heatmap = new ImageData(width, height);
+
+    for (let pixel = 0; pixel < count; pixel += 1) {
+      const difference = differences[pixel];
+      if (difference < threshold) continue;
+
+      changedPixels += 1;
+      const offset = pixel * 4;
+      const strength = clamp((difference - threshold) * 7 + 45, 0, 225);
+      const isHotspot = difference >= threshold * 2;
+      heatmap.data[offset] = isHotspot ? 255 : 40;
+      heatmap.data[offset + 1] = isHotspot ? 180 : 225;
+      heatmap.data[offset + 2] = isHotspot ? 45 : 255;
+      heatmap.data[offset + 3] = strength;
+    }
+
+    const heatmapCanvas = document.createElement("canvas");
+    heatmapCanvas.width = width;
+    heatmapCanvas.height = height;
+    const heatmapContext = heatmapCanvas.getContext("2d");
+    if (!heatmapContext) throw new Error("This browser could not render the ELA heatmap.");
+    heatmapContext.putImageData(heatmap, 0, 0);
+
+    const tamperAreaRatio = changedPixels / count;
+    const elaConfidence = clamp(
+      tamperAreaRatio * 3.8 + Math.max(0, meanDifference - 3) / 85,
+      0,
+      0.99
     );
-    differences[pixel] = difference;
-    sum += difference;
-    sumSquares += difference * difference;
+
+    return {
+      width,
+      height,
+      meanDifference,
+      threshold,
+      tamperAreaRatio,
+      elaConfidence,
+      heatmapDataUrl: heatmapCanvas.toDataURL("image/png")
+    };
+  } catch (error) {
+    return {
+      width: canvas?.width || 1,
+      height: canvas?.height || 1,
+      meanDifference: 0,
+      threshold: 0,
+      tamperAreaRatio: 0,
+      elaConfidence: 0,
+      heatmapDataUrl: TRANSPARENT_PIXEL,
+      error: error instanceof Error ? error.message : String(error)
+    };
   }
-
-  const meanDifference = sum / count;
-  const deviation = Math.sqrt(Math.max(0, sumSquares / count - meanDifference * meanDifference));
-  const threshold = Math.max(12, meanDifference + deviation * 1.65);
-  let changedPixels = 0;
-  const heatmap = new ImageData(width, height);
-
-  for (let pixel = 0; pixel < count; pixel += 1) {
-    const difference = differences[pixel];
-    if (difference < threshold) continue;
-
-    changedPixels += 1;
-    const offset = pixel * 4;
-    const strength = clamp((difference - threshold) * 7 + 45, 0, 225);
-    const isHotspot = difference >= threshold * 2;
-    heatmap.data[offset] = isHotspot ? 255 : 40;
-    heatmap.data[offset + 1] = isHotspot ? 180 : 225;
-    heatmap.data[offset + 2] = isHotspot ? 45 : 255;
-    heatmap.data[offset + 3] = strength;
-  }
-
-  const heatmapCanvas = document.createElement("canvas");
-  heatmapCanvas.width = width;
-  heatmapCanvas.height = height;
-  const heatmapContext = heatmapCanvas.getContext("2d");
-  if (!heatmapContext) throw new Error("This browser could not render the ELA heatmap.");
-  heatmapContext.putImageData(heatmap, 0, 0);
-
-  const tamperAreaRatio = changedPixels / count;
-  const elaConfidence = clamp(
-    tamperAreaRatio * 3.8 + Math.max(0, meanDifference - 3) / 85,
-    0,
-    0.99
-  );
-
-  return {
-    width,
-    height,
-    meanDifference,
-    threshold,
-    tamperAreaRatio,
-    elaConfidence,
-    heatmapDataUrl: heatmapCanvas.toDataURL("image/png")
-  };
 }
 
 function calculatePHash(canvas) {
@@ -184,27 +199,30 @@ function hammingDistance(first, second) {
 }
 
 function readVault() {
-  const stored = window.localStorage.getItem(VAULT_KEY);
-  if (stored === null) return [];
-
-  let entries;
   try {
-    entries = JSON.parse(stored);
-  } catch {
-    throw new Error("The local duplicate vault is unreadable. Clear the vault to continue.");
+    const stored = window.localStorage.getItem(VAULT_KEY);
+    if (stored === null) return { entries: memoryVault, error: null };
+
+    const entries = JSON.parse(stored);
+    if (!Array.isArray(entries) || entries.some((entry) => (
+      typeof entry?.pHash !== "string"
+      || !/^[0-9a-f]{16}$/i.test(entry.pHash)
+      || typeof entry.timestamp !== "string"
+    ))) {
+      return { entries: memoryVault, error: "The saved duplicate vault had an invalid format; using this-tab memory instead." };
+    }
+    memoryVault = entries;
+    return { entries, error: null };
+  } catch (error) {
+    return {
+      entries: memoryVault,
+      error: `Browser storage is unavailable; duplicate checks are limited to this tab. ${error instanceof Error ? error.message : String(error)}`
+    };
   }
-  if (!Array.isArray(entries) || entries.some((entry) => (
-    typeof entry?.pHash !== "string"
-    || !/^[0-9a-f]{16}$/i.test(entry.pHash)
-    || typeof entry.timestamp !== "string"
-  ))) {
-    throw new Error("The local duplicate vault has an invalid format. Clear the vault to continue.");
-  }
-  return entries;
 }
 
 function recordPerceptualHash(pHash) {
-  const entries = readVault();
+  const { entries, error: readError } = readVault();
   let bestMatch = null;
   for (const entry of entries) {
     const distance = hammingDistance(pHash, entry.pHash);
@@ -229,9 +247,22 @@ function recordPerceptualHash(pHash) {
         previousTimestamp: null
       };
 
-  entries.unshift({ pHash, timestamp: now });
-  window.localStorage.setItem(VAULT_KEY, JSON.stringify(entries));
-  return { ...match, vaultSize: entries.length };
+  const nextEntries = [{ pHash, timestamp: now }, ...entries];
+  let storageError = readError;
+  try {
+    window.localStorage.setItem(VAULT_KEY, JSON.stringify(nextEntries));
+    memoryVault = nextEntries;
+    storageError = null;
+  } catch (error) {
+    memoryVault = nextEntries;
+    storageError = `Browser storage is unavailable; this scan is held in memory only. ${error instanceof Error ? error.message : String(error)}`;
+  }
+  return {
+    ...match,
+    vaultSize: nextEntries.length,
+    storageAvailable: !storageError,
+    storageError
+  };
 }
 
 function scanBinarySignatures(bytes) {
@@ -268,16 +299,40 @@ export async function analyzeReceipt(file) {
     sourceToCanvas(file),
     file.arrayBuffer()
   ]);
-  if (!window.crypto?.subtle) throw new Error("SHA-256 is unavailable in this browser context.");
+  const ela = await analyzeCanvasEla(canvas);
+  let sha256 = null;
+  let fingerprintError = "";
+  try {
+    if (!window.crypto?.subtle) throw new Error("Web Crypto is unavailable in this browser context.");
+    const digest = await window.crypto.subtle.digest("SHA-256", buffer);
+    sha256 = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  } catch (error) {
+    fingerprintError = error instanceof Error ? error.message : String(error);
+  }
 
-  const [digest, ela] = await Promise.all([
-    window.crypto.subtle.digest("SHA-256", buffer),
-    analyzeCanvasEla(canvas)
-  ]);
-  const sha256 = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-  const softwareSignatures = scanBinarySignatures(new Uint8Array(buffer));
-  const pHash = calculatePHash(canvas);
-  const duplicate = recordPerceptualHash(pHash);
+  let softwareSignatures = [];
+  let signatureScanError = "";
+  try {
+    softwareSignatures = scanBinarySignatures(new Uint8Array(buffer));
+  } catch (error) {
+    signatureScanError = error instanceof Error ? error.message : String(error);
+  }
+
+  let pHash = null;
+  let duplicate = {
+    isDuplicate: false,
+    similarityPercent: 0,
+    previousTimestamp: null,
+    vaultSize: memoryVault.length,
+    storageAvailable: false,
+    storageError: "Perceptual hash could not be calculated."
+  };
+  try {
+    pHash = calculatePHash(canvas);
+    duplicate = recordPerceptualHash(pHash);
+  } catch (error) {
+    duplicate.storageError = error instanceof Error ? error.message : String(error);
+  }
   const modifiedAt = file.lastModified ? new Date(file.lastModified).toISOString() : null;
 
   return {
@@ -285,6 +340,7 @@ export async function analyzeReceipt(file) {
     duplicate,
     pHash,
     sha256,
+    fingerprintError,
     metadata: {
       fileName: file.name || "Receipt",
       width: sourceWidth,
@@ -293,6 +349,7 @@ export async function analyzeReceipt(file) {
       sizeBytes: file.size,
       lastModified: modifiedAt,
       signatures: softwareSignatures,
+      signatureScanError,
       softwareMarkers: softwareSignatures.filter((signature) => (
         ["Photoshop", "Canva", "GIMP", "Lavf", "WhatsApp"].includes(signature)
       )),
@@ -392,7 +449,16 @@ export function assessRisk({ ela, metadata, duplicate, simulation }) {
 }
 
 export function clearDuplicateVault() {
-  window.localStorage.removeItem(VAULT_KEY);
+  memoryVault = [];
+  try {
+    window.localStorage.removeItem(VAULT_KEY);
+    return { storageAvailable: true, error: "" };
+  } catch (error) {
+    return {
+      storageAvailable: false,
+      error: `Browser storage could not be cleared; the in-memory vault was cleared. ${error instanceof Error ? error.message : String(error)}`
+    };
+  }
 }
 
 function roundedRect(context, x, y, width, height, radius) {
