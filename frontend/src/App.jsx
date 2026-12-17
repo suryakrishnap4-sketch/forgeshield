@@ -113,47 +113,18 @@ function getTamperExplanation(report, audit) {
     : "The combined forensic signals crossed the high-risk threshold. Review the heatmap, receipt math, and metadata before deciding.";
 }
 
-function createVerificationSummary({ ela, metadata, duplicate, receiptAudit, riskScore, simulation = "original", fileName }) {
+function createVerificationSummary({ duplicate, riskScore, simulation = "original" }) {
   const isDuplicate = Boolean(duplicate?.isDuplicate);
   const isTampered = simulation !== "original";
   const isHighRisk = riskScore >= HIGH_RISK_THRESHOLD || isDuplicate;
-  const issues = [];
-
-  if (isDuplicate) issues.push("Duplicate receipt hash already exists in vault");
-  if (ela.elaConfidence >= 0.35 || ela.tamperAreaRatio >= 0.05 || isTampered) {
-    issues.push("Elevated ELA compression mismatch");
-  }
-  if (metadata.softwareMarkers.length) {
-    issues.push(`Editing software signature found: ${metadata.softwareMarkers.join(", ")}`);
-  }
-  if (receiptAudit?.math?.matches === false) {
-    issues.push("Receipt subtotal, tax, and total do not reconcile");
-  }
-  if (isTampered) {
-    issues.push(`${simulation === "digit" ? "Digit alteration" : "Font splice"} forgery simulation applied`);
-  }
-  if (isHighRisk && !issues.length) issues.push("Combined forensic signals exceeded the high-risk threshold");
-
   const attemptNumber = duplicate?.attemptNumber || 1;
-  const attemptLabel = attemptNumber === 1 ? "1st" : attemptNumber === 2 ? "2nd" : attemptNumber === 3 ? "3rd" : `${attemptNumber}th`;
 
   return {
-    fileName: fileName || metadata.fileName || "Receipt",
     riskScore,
     isHighRisk: isHighRisk || isTampered,
+    isTampered,
     isDuplicate,
-    elaScore: `${(ela.elaConfidence * 100).toFixed(1)}%`,
-    pixelArea: `${(ela.tamperAreaRatio * 100).toFixed(2)}%`,
-    meanDifference: Number(ela.meanDifference).toFixed(2),
-    metadataStatus: metadata.signatureScanError
-      ? "Signature scan unavailable"
-      : metadata.softwareMarkers.length ? metadata.softwareMarkers.join(", ") : "Clean",
-    duplicateStatus: isDuplicate
-      ? `Duplicate — Seen ${attemptNumber}x`
-      : duplicate?.vaultCheckSkipped
-        ? "Not checked"
-        : `Unique — ${attemptLabel} scan`,
-    issues
+    attemptNumber
   };
 }
 
@@ -310,6 +281,8 @@ function App() {
       riskScore: result.risk_score,
       isHighRisk: result.risk_score >= HIGH_RISK_THRESHOLD || result.duplicate.is_duplicate,
       isDuplicate: result.duplicate.is_duplicate,
+      isTampered: id === "demo-tamper",
+      attemptNumber: result.duplicate.is_duplicate ? 2 : 1,
       elaScore: "Demo data",
       pixelArea: `${(result.signals.tamper_area_ratio * 100).toFixed(2)}%`,
       meanDifference: "Demo data",
@@ -400,10 +373,7 @@ function App() {
       setCurrentEla(report.ela);
       setScannerMode("");
       setVerificationSummary(createVerificationSummary({
-        ela: report.ela,
-        metadata: report.metadata,
         duplicate: report.duplicate,
-        receiptAudit: audit,
         riskScore: assessment.riskScore
       }));
       setShowSummaryModal(true);
@@ -505,12 +475,8 @@ function App() {
           .sort((first, second) => second.assessment.riskScore - first.assessment.riskScore)[0];
         if (highestRiskVerified) {
           setVerificationSummary(createVerificationSummary({
-            ela: highestRiskVerified.report.ela,
-            metadata: highestRiskVerified.report.metadata,
             duplicate: highestRiskVerified.report.duplicate,
-            receiptAudit: highestRiskVerified.receiptAudit,
-            riskScore: highestRiskVerified.assessment.riskScore,
-            fileName: highestRiskVerified.fileName
+            riskScore: highestRiskVerified.assessment.riskScore
           }));
           setShowSummaryModal(true);
         }
@@ -734,10 +700,7 @@ function App() {
           receiptAudit
         });
         setVerificationSummary(createVerificationSummary({
-          ela: analysis.ela,
-          metadata: analysis.metadata,
           duplicate: analysis.duplicate,
-          receiptAudit,
           riskScore: assessment.riskScore
         }));
         setShowSummaryModal(true);
@@ -758,10 +721,7 @@ function App() {
       setCurrentEla(ela);
       setSimulation(variant);
       setVerificationSummary(createVerificationSummary({
-        ela,
-        metadata: analysis.metadata,
         duplicate: analysis.duplicate,
-        receiptAudit,
         riskScore: assessment.riskScore,
         simulation: variant
       }));
@@ -1062,7 +1022,7 @@ function App() {
             <header className="feature-tour-heading">
               <div>
                 <span className="panel-kicker">PRIVATE BY DESIGN</span>
-                <h2 id="feature-tour-title">How ForgeShield Protects You</h2>
+                <h2 id="feature-tour-title">How ForgeShield <span>Protects You</span></h2>
               </div>
               <button type="button" className="tour-dismiss" onClick={() => setShowFeatureTour(false)} aria-label="Dismiss feature guide">×</button>
             </header>
@@ -1207,44 +1167,54 @@ function App() {
               aria-labelledby="verification-summary-title"
               tabIndex="-1"
             >
-              <div className="verification-summary-heading">
-                <span className="verification-summary-icon" aria-hidden="true">
-                  {verificationSummary.isHighRisk ? "!" : "✓"}
-                </span>
-                <div>
-                  <span className="verification-summary-status">
-                    {verificationSummary.isHighRisk ? "HIGH RISK / ISSUE DETECTED" : "VERIFIED AUTHENTIC"}
-                  </span>
-                  <h2 id="verification-summary-title">Verification Summary</h2>
-                  <p title={verificationSummary.fileName}>{verificationSummary.fileName}</p>
+              <button
+                ref={summaryCloseRef}
+                className="verification-summary-close"
+                type="button"
+                onClick={closeSummaryModal}
+                aria-label="Close verification summary"
+              >
+                ×
+              </button>
+              <div className="verification-risk-ring">
+                <svg
+                  key={`${verificationSummary.riskScore}-${verificationSummary.isHighRisk}`}
+                  viewBox="0 0 136 136"
+                  role="img"
+                  aria-label={`${Math.round(verificationSummary.riskScore * 100)} percent risk`}
+                  style={{ "--risk-value": Math.round(verificationSummary.riskScore * 100) }}
+                >
+                  <circle className="verification-risk-ring-track" cx="68" cy="68" r="58" pathLength="100" />
+                  <circle className="verification-risk-ring-progress" cx="68" cy="68" r="58" pathLength="100" />
+                </svg>
+                <div className="verification-risk-ring-label">
+                  <strong>{Math.round(verificationSummary.riskScore * 100)}%</strong>
+                  <span>RISK</span>
                 </div>
-                <span className="verification-summary-risk">
-                  {(verificationSummary.riskScore * 100).toFixed(1)}% Risk
-                </span>
               </div>
-
-              <div className="verification-summary-grid">
-                <div><span>ELA Anomaly Score</span><strong>{verificationSummary.elaScore}</strong></div>
-                <div><span>Pixel Area Flagged</span><strong>{verificationSummary.pixelArea}</strong></div>
-                <div><span>Mean RGB Difference</span><strong>{verificationSummary.meanDifference}</strong></div>
-                <div><span>Metadata / Editor Signatures</span><strong>{verificationSummary.metadataStatus}</strong></div>
-                <div className="verification-summary-grid-wide"><span>Duplicate Vault Status</span><strong>{verificationSummary.duplicateStatus}</strong></div>
-              </div>
-
-              {verificationSummary.isHighRisk && verificationSummary.issues.length > 0 && (
-                <div className="verification-summary-issues" role="status">
-                  <strong>Issues Detected</strong>
-                  <ul>
-                    {verificationSummary.issues.map((issue) => <li key={issue}>{issue}</li>)}
-                  </ul>
-                </div>
-              )}
-
+              <h2 id="verification-summary-title" className="verification-summary-title">
+                {verificationSummary.isDuplicate
+                  ? "Duplicate Found!"
+                  : verificationSummary.isTampered || verificationSummary.isHighRisk
+                    ? "High Risk!"
+                    : "Verified Authentic!"}
+              </h2>
+              <p className="verification-summary-copy">
+                {verificationSummary.isDuplicate
+                  ? `Already scanned earlier (Attempt #${verificationSummary.attemptNumber || 2}).`
+                  : verificationSummary.isTampered
+                    ? "A simulated edit was detected. Inspect the report for details."
+                    : verificationSummary.isHighRisk
+                      ? "Forensic anomalies detected. Inspect the report for details."
+                      : "No tampering or duplicates found."}
+              </p>
               <div className="verification-summary-actions">
-                <button ref={summaryCloseRef} type="button" onClick={closeSummaryModal}>Close</button>
+                <button type="button" onClick={closeSummaryModal}>
+                  {verificationSummary.isHighRisk ? "OK, Inspect Issue" : "OK, View Report"}
+                </button>
                 {verificationSummary.isDuplicate && (
                   <button className="verification-summary-secondary" type="button" onClick={handleTreatDuplicateAsNew}>
-                    Clear History &amp; Treat as New
+                    Clear History &amp; Reset
                   </button>
                 )}
               </div>
