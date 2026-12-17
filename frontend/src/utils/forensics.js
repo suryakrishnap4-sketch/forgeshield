@@ -224,8 +224,10 @@ function readVault() {
 function recordPerceptualHash(pHash) {
   const { entries, error: readError } = readVault();
   let bestMatch = null;
+  const matchingEntries = [];
   for (const entry of entries) {
     const distance = hammingDistance(pHash, entry.pHash);
+    if (distance <= 6) matchingEntries.push(entry);
     if (!bestMatch || distance < bestMatch.distance) {
       bestMatch = { ...entry, distance };
     }
@@ -239,7 +241,9 @@ function recordPerceptualHash(pHash) {
     ? {
         isDuplicate: true,
         similarityPercent,
-        previousTimestamp: bestMatch.timestamp
+        previousTimestamp: bestMatch.timestamp,
+        previousPHash: bestMatch.pHash,
+        attemptNumber: matchingEntries.length + 1
       }
     : {
         isDuplicate: false,
@@ -263,6 +267,34 @@ function recordPerceptualHash(pHash) {
     storageAvailable: !storageError,
     storageError
   };
+}
+
+export function removeDuplicateHistory(pHash) {
+  if (typeof pHash !== "string" || !/^[0-9a-f]{16}$/i.test(pHash)) {
+    throw new Error("A valid perceptual hash is required to remove matching history.");
+  }
+
+  const { entries, error: readError } = readVault();
+  const remainingEntries = entries.filter((entry) => hammingDistance(pHash, entry.pHash) > 6);
+  const removedCount = entries.length - remainingEntries.length;
+  memoryVault = remainingEntries;
+
+  try {
+    window.localStorage.setItem(VAULT_KEY, JSON.stringify(remainingEntries));
+    return {
+      removedCount,
+      vaultSize: remainingEntries.length,
+      storageAvailable: true,
+      error: ""
+    };
+  } catch (error) {
+    return {
+      removedCount,
+      vaultSize: remainingEntries.length,
+      storageAvailable: false,
+      error: `Matching hashes were removed from this tab, but browser storage could not be updated. ${readError ? `${readError} ` : ""}${error instanceof Error ? error.message : String(error)}`
+    };
+  }
 }
 
 function scanBinarySignatures(bytes) {
@@ -291,7 +323,7 @@ function findDimensionHint(width, height) {
   return null;
 }
 
-export async function analyzeReceipt(file) {
+export async function analyzeReceipt(file, { recordDuplicate = true } = {}) {
   if (!(file instanceof Blob)) throw new Error("Choose an image file to analyze.");
   if (file.type && !file.type.startsWith("image/")) throw new Error("The selected file is not a supported image.");
 
@@ -329,7 +361,17 @@ export async function analyzeReceipt(file) {
   };
   try {
     pHash = calculatePHash(canvas);
-    duplicate = recordPerceptualHash(pHash);
+    duplicate = recordDuplicate
+      ? recordPerceptualHash(pHash)
+      : {
+          isDuplicate: false,
+          similarityPercent: 0,
+          previousTimestamp: null,
+          vaultSize: memoryVault.length,
+          storageAvailable: null,
+          storageError: "",
+          vaultCheckSkipped: true
+        };
   } catch (error) {
     duplicate.storageError = error instanceof Error ? error.message : String(error);
   }
@@ -413,15 +455,19 @@ export async function createForgeryVariant(source, variant) {
   return canvas;
 }
 
-export function assessRisk({ ela, metadata, duplicate, simulation }) {
+export function assessRisk({ ela, metadata, duplicate, simulation, receiptAudit }) {
   const softwareMarkerCount = metadata?.softwareMarkers?.length || 0;
   const duplicateStrength = duplicate?.isDuplicate ? duplicate.similarityPercent / 100 : 0;
+  const duplicateRisk = duplicateStrength * 0.6;
+  const mathMismatch = receiptAudit?.math?.matches === false;
+  const mathRisk = mathMismatch ? 0.55 : 0;
   const simulatedEdit = simulation !== "original" ? 0.42 : 0;
   const riskScore = clamp(
     ela.elaConfidence * 0.55
       + Math.min(ela.tamperAreaRatio * 3, 0.25)
       + Math.min(softwareMarkerCount * 0.055, 0.16)
-      + duplicateStrength * 0.42
+      + duplicateRisk
+      + mathRisk
       + simulatedEdit,
     0,
     0.99
@@ -430,8 +476,14 @@ export function assessRisk({ ela, metadata, duplicate, simulation }) {
   const drivers = [
     { feature: "ELA pixel-difference area", impact: Math.min(0.65, ela.elaConfidence * 0.55 + ela.tamperAreaRatio) },
     { feature: "Software signature markers", impact: softwareMarkerCount ? softwareMarkerCount * 0.055 : -0.03 },
-    { feature: "Perceptual-hash duplicate", impact: duplicate?.isDuplicate ? duplicateStrength * 0.42 : -0.02 }
+    { feature: "Perceptual-hash duplicate", impact: duplicate?.isDuplicate ? duplicateRisk : -0.02 }
   ];
+  if (receiptAudit?.math?.matches !== null && receiptAudit?.math?.matches !== undefined) {
+    drivers.push({
+      feature: "Receipt math inconsistency",
+      impact: mathMismatch ? mathRisk : -0.04
+    });
+  }
   if (simulation !== "original") {
     drivers.push({ feature: "Simulated receipt edit", impact: simulatedEdit });
   }
