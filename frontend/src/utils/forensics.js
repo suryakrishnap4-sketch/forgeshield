@@ -1,4 +1,5 @@
 const MAX_ANALYSIS_DIMENSION = 1400;
+const RECEIPT_VALIDATION_WORDS = /\b(?:total|subtotal|sub-total|tax|gst|vat|receipt|invoice|bill|paid|cash|card|qty|amount)\b/gi;
 const VAULT_KEY = "forgeshield.receipt-vault.v1";
 const TRANSPARENT_PIXEL = "data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=";
 const KNOWN_SIGNATURES = ["Photoshop", "Canva", "GIMP", "Lavf", "Exif", "JFIF", "WhatsApp"];
@@ -51,6 +52,107 @@ async function sourceToCanvas(source) {
   context.drawImage(drawable, 0, 0, width, height);
 
   return { canvas, sourceWidth, sourceHeight };
+}
+
+export async function validateReceiptImage(source, receiptAudit) {
+  const { canvas } = await sourceToCanvas(source);
+  const text = String(receiptAudit?.text || "");
+  const receiptWords = new Set((text.match(RECEIPT_VALIDATION_WORDS) || []).map((word) => word.toLowerCase()));
+  const amountCount = Math.max(
+    receiptAudit?.amounts?.length || 0,
+    (text.match(/(?:[$£€₹]\s*)?\b\d+(?:,\d{3})*(?:\.\d{2})\b/g) || []).length
+  );
+  const currencyCount = (text.match(/[$£€₹]/g) || []).length;
+  const lineItemCount = receiptAudit?.lineItems?.length || 0;
+  const hasReceiptText = (
+    (receiptWords.size > 0 && (amountCount > 0 || currencyCount > 0))
+    || lineItemCount >= 2
+  );
+  const hasStrongReceiptText = (
+    (receiptWords.size >= 2 && (amountCount > 0 || currencyCount > 0))
+    || lineItemCount >= 3
+  );
+
+  const sampleWidth = 160;
+  const sampleHeight = 220;
+  const sample = document.createElement("canvas");
+  sample.width = sampleWidth;
+  sample.height = sampleHeight;
+  const context = sample.getContext("2d", { willReadFrequently: true });
+  if (!context) throw new Error("This browser could not validate the receipt image.");
+  context.drawImage(canvas, 0, 0, sampleWidth, sampleHeight);
+  const pixels = context.getImageData(0, 0, sampleWidth, sampleHeight).data;
+  const rowHasText = new Array(sampleHeight).fill(false);
+  const rowHasAmountAlignment = new Array(sampleHeight).fill(false);
+  let brightPixels = 0;
+  let darkPixels = 0;
+
+  for (let y = 0; y < sampleHeight; y += 1) {
+    let darkInRow = 0;
+    let leftTextPixels = 0;
+    let rightTextPixels = 0;
+    for (let x = 0; x < sampleWidth; x += 1) {
+      const offset = (y * sampleWidth + x) * 4;
+      const luminance = pixels[offset] * 0.299 + pixels[offset + 1] * 0.587 + pixels[offset + 2] * 0.114;
+      if (luminance >= 210) brightPixels += 1;
+      if (luminance < 115) {
+        darkPixels += 1;
+        darkInRow += 1;
+        if (x < sampleWidth * 0.7) leftTextPixels += 1;
+        else rightTextPixels += 1;
+      }
+    }
+
+    rowHasText[y] = darkInRow >= sampleWidth * 0.012 && darkInRow <= sampleWidth * 0.4;
+    rowHasAmountAlignment[y] = rowHasText[y]
+      && leftTextPixels >= sampleWidth * 0.006
+      && rightTextPixels >= sampleWidth * 0.004;
+  }
+
+  let horizontalLineGroups = 0;
+  let alignedAmountGroups = 0;
+  let textGap = 0;
+  let groupHasText = false;
+  let groupHasAmountAlignment = false;
+  for (let y = 0; y < sampleHeight; y += 1) {
+    if (rowHasText[y]) {
+      if (!groupHasText) horizontalLineGroups += 1;
+      groupHasText = true;
+      textGap = 0;
+      if (rowHasAmountAlignment[y]) groupHasAmountAlignment = true;
+    } else if (groupHasText && textGap < 2) {
+      textGap += 1;
+    } else if (groupHasText) {
+      if (groupHasAmountAlignment) alignedAmountGroups += 1;
+      groupHasText = false;
+      groupHasAmountAlignment = false;
+      textGap = 0;
+    }
+  }
+  if (groupHasText && groupHasAmountAlignment) alignedAmountGroups += 1;
+
+  const pixelCount = sampleWidth * sampleHeight;
+  const paperRatio = brightPixels / pixelCount;
+  const darkRatio = darkPixels / pixelCount;
+  const paperAndTextLayout = paperRatio >= 0.45
+    && darkRatio >= 0.008
+    && horizontalLineGroups >= 5;
+  const visualNumericDensity = amountCount >= 2 || currencyCount >= 2 || alignedAmountGroups >= 2;
+  const visualReceiptFallback = paperAndTextLayout && visualNumericDensity;
+
+  return {
+    valid: (hasReceiptText && paperAndTextLayout) || hasStrongReceiptText || visualReceiptFallback,
+    signals: {
+      receiptKeywords: [...receiptWords],
+      amountCount,
+      currencyCount,
+      lineItemCount,
+      paperRatio,
+      darkRatio,
+      horizontalLineGroups,
+      alignedAmountGroups
+    }
+  };
 }
 
 function canvasToJpeg(canvas, quality) {

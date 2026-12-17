@@ -3,49 +3,7 @@ const OFFLINE_SAMPLES = [
   { id: "demo-tamper", title: "Digit-Altered Invoice", subtitle: "Total Manipulated ($42.50 -> $92.50)" },
   { id: "demo-dup", title: "Duplicate Submission", subtitle: "Exact Perceptual Hash Match" }
 ];
-const OFFLINE_RESULTS = {
-  "demo-clean": {
-    risk_score: 0.0821,
-    decision: "AUTHENTIC -- LOW RISK",
-    signals: { ocr_mismatch: 0.0, tamper_area_ratio: 0.004, vendor_drift: 0.11, duplicate_match: 0.0 },
-    shap_top: [
-      { feature: "total_arithmetic_mismatch", impact: -0.28 },
-      { feature: "unet_tamper_mask_score", impact: -0.21 },
-      { feature: "dinov2_layout_distance", impact: -0.14 }
-    ],
-    vendor_memory: { deviation_score: 0.11, closest_templates: [] },
-    duplicate: { is_duplicate: false, tier: "NONE", explanation: "No prior matching receipt hash found in vault." },
-    timings_ms: { ocr_and_rules: 210.4, unet_tamper: 185.2, dinov2_vendor: 142.0, duplicate_check: 18.1, risk_and_shap: 12.3, total_ms: 568.0 }
-  },
-  "demo-tamper": {
-    risk_score: 0.9340,
-    decision: "HIGH RISK -- LIKELY FORGED",
-    signals: { ocr_mismatch: 1.0, tamper_area_ratio: 0.142, vendor_drift: 0.79, duplicate_match: 0.0 },
-    shap_top: [
-      { feature: "total_arithmetic_mismatch", impact: 0.44 },
-      { feature: "unet_tamper_mask_score", impact: 0.31 },
-      { feature: "dinov2_layout_distance", impact: 0.18 }
-    ],
-    vendor_memory: { deviation_score: 0.79, closest_templates: [] },
-    duplicate: { is_duplicate: false, tier: "NONE", explanation: "Unique receipt hash, but localized pixel splice detected on total line." },
-    timings_ms: { ocr_and_rules: 245.1, unet_tamper: 198.6, dinov2_vendor: 154.3, duplicate_check: 21.0, risk_and_shap: 25.5, total_ms: 644.5 }
-  },
-  "demo-dup": {
-    risk_score: 0.8850,
-    decision: "HIGH RISK -- DUPLICATE CLAIM",
-    signals: { ocr_mismatch: 0.0, tamper_area_ratio: 0.01, vendor_drift: 0.09, duplicate_match: 1.0 },
-    shap_top: [
-      { feature: "perceptual_hash_similarity", impact: 0.52 },
-      { feature: "exact_amount_vendor_match", impact: 0.27 },
-      { feature: "unet_tamper_mask_score", impact: -0.05 }
-    ],
-    vendor_memory: { deviation_score: 0.09, closest_templates: [] },
-    duplicate: { is_duplicate: true, tier: "EXACT_PHASH", explanation: "Matched previously submitted claim #FS-2026-0819 with 99.4% perceptual similarity." },
-    timings_ms: { ocr_and_rules: 195.0, unet_tamper: 179.4, dinov2_vendor: 138.2, duplicate_check: 16.5, risk_and_shap: 19.1, total_ms: 548.2 }
-  }
-};
-
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   analyzeElaSource,
   analyzeReceipt,
@@ -53,7 +11,8 @@ import {
   clearDuplicateVault,
   createForgeryVariant,
   downloadForensicCertificate,
-  removeDuplicateHistory
+  removeDuplicateHistory,
+  validateReceiptImage
 } from "./utils/forensics.js";
 import {
   createSampleReceipt,
@@ -89,6 +48,48 @@ function formatExactTimestamp(value) {
 function formatReceiptAmount(audit, amount) {
   if (amount === null || amount === undefined) return "Not found";
   return `${audit?.currencySymbol || ""}${amount.toFixed(2)}`;
+}
+
+function getExtractedBillDetails(audit) {
+  const lines = String(audit?.text || "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const unavailable = "Not readable";
+  const merchant = lines.find((line) => (
+    /[a-z]{2}/i.test(line)
+    && !/\b(?:receipt|invoice|bill|date|total|subtotal|tax|gst|vat|cash|card|thank you|keep your)\b/i.test(line)
+    && !/^\d[\d\s./:-]*$/.test(line)
+  ));
+  const referenceLine = lines.find((line) => /\b(?:receipt|invoice|bill|order)\b/i.test(line));
+  const reference = referenceLine?.match(
+    /\b(?:receipt|invoice|bill|order)\b\s*(?:(?:no|number|id)\.?\s*|#\s*)?[:#-]?\s*([A-Z0-9][A-Z0-9-]{2,})/i
+  )?.[1];
+  const date = audit?.dates?.[0];
+  const time = audit?.text?.match(/\b\d{1,2}:\d{2}(?:\s?[AP]M)?\b/i)?.[0];
+  const payment = audit?.text?.match(/\b(UPI|cash|credit\s+card|debit\s+card|card)\b/i)?.[1];
+  const authLine = lines.find((line) => /\b(?:auth|authorization|approval|transaction|txn)\b/i.test(line));
+  const authCode = authLine?.match(
+    /\b(?:auth(?:orization)?|approval|transaction|txn)\b.*?(?:code|id|no\.?|#|:)?\s*([A-Z0-9][A-Z0-9-]{3,})\s*$/i
+  )?.[1];
+  const lineItems = audit?.lineItems || [];
+  const lineItemDescription = lineItems.slice(0, 3).map((item) => item.description).join(", ");
+  const billAmount = (amount) => amount === null || amount === undefined
+    ? unavailable
+    : formatReceiptAmount(audit, amount);
+  const mathStatus = audit?.math?.matches === true
+    ? "Matched"
+    : audit?.math?.matches === false ? "Mismatch" : "Unreadable";
+
+  return [
+    { label: "Merchant / Store Name", value: merchant || unavailable },
+    { label: "Date & Time", value: date ? `${date}${time ? ` · ${time}` : ""}` : unavailable },
+    { label: "Receipt / Invoice #", value: reference && !/^(?:date|total|subtotal)$/i.test(reference) ? reference : unavailable },
+    { label: "Payment Method", value: payment ? payment.toUpperCase() : unavailable },
+    { label: "Auth / Transaction Code", value: authCode || unavailable },
+    { label: "Item Count / Line Items", value: lineItems.length ? `${lineItems.length} · ${lineItemDescription}` : unavailable },
+    { label: "Subtotal", value: billAmount(audit?.math?.subtotal) },
+    { label: "Tax / GST / VAT", value: billAmount(audit?.math?.tax) },
+    { label: "Total Paid", value: billAmount(audit?.math?.total), emphasized: true },
+    { label: "Math Check Status", value: mathStatus }
+  ];
 }
 
 function getMetadataFlag(metadata) {
@@ -188,7 +189,6 @@ function App() {
   const resultModalPrimaryRef = useRef(null);
   const resultModalReturnFocusRef = useRef(null);
   const summaryCloseRef = useRef(null);
-  const summaryReturnFocusRef = useRef(null);
   const previousScannerModeRef = useRef("");
   const resultsRef = useRef(null);
   const previewUrlRef = useRef("");
@@ -255,46 +255,12 @@ function App() {
   };
 
   const runSample = (id) => {
-    requestIdRef.current += 1;
-    quickSampleRequestRef.current += 1;
-    summaryReturnFocusRef.current = document.activeElement;
-    stopCamera();
-    releasePreview();
-    setLoading(false);
-    setAnalysis(null);
-    setReceiptAudit(null);
-    setOcrProgress(null);
-    setCurrentEla(null);
-    setSimulation("original");
-    setScanError("");
-    setCameraError("");
-    setVaultNotice("");
-    setBatchResults([]);
-    setBatchTotal(0);
-    setActiveSampleId(id);
-    setScanResultModal(null);
-    summaryReturnFocusRef.current = document.activeElement;
-    const result = OFFLINE_RESULTS[id] || OFFLINE_RESULTS["demo-tamper"];
-    setDemoResult(result);
-    setVerificationSummary({
-      fileName: OFFLINE_SAMPLES.find((sample) => sample.id === id)?.title || "Sample receipt",
-      riskScore: result.risk_score,
-      isHighRisk: result.risk_score >= HIGH_RISK_THRESHOLD || result.duplicate.is_duplicate,
-      isDuplicate: result.duplicate.is_duplicate,
-      isTampered: id === "demo-tamper",
-      attemptNumber: result.duplicate.is_duplicate ? 2 : 1,
-      elaScore: "Demo data",
-      pixelArea: `${(result.signals.tamper_area_ratio * 100).toFixed(2)}%`,
-      meanDifference: "Demo data",
-      metadataStatus: "Not simulated",
-      duplicateStatus: result.duplicate.is_duplicate ? "Duplicate — Seen 2x" : "Unique — 1st scan",
-      issues: result.duplicate.is_duplicate
-        ? ["Duplicate receipt hash already exists in vault"]
-        : result.risk_score >= HIGH_RISK_THRESHOLD
-          ? ["Elevated ELA compression mismatch"]
-          : []
-    });
-    setShowSummaryModal(true);
+    const sampleKinds = {
+      "demo-clean": "authentic",
+      "demo-tamper": "tampered",
+      "demo-dup": "duplicate"
+    };
+    void runQuickSample(sampleKinds[id] || "authentic");
   };
 
   const runQuickSample = async (sampleId) => {
@@ -308,7 +274,6 @@ function App() {
       const sample = await createSampleReceipt(sampleId);
       if (sampleRequestId !== quickSampleRequestRef.current || workspaceRequestId !== requestIdRef.current) return;
       const options = {
-        receiptText: sample.text,
         recordDuplicate: sampleId === "duplicate"
       };
       const firstPassSucceeded = await analyzeFile(sample.file, options);
@@ -324,11 +289,48 @@ function App() {
     }
   };
 
+  const runNavbarSample = async () => {
+    if (loading || quickSampleId) return;
+    const sampleRequestId = quickSampleRequestRef.current + 1;
+    quickSampleRequestRef.current = sampleRequestId;
+    setQuickSampleId("navbar");
+    setLoading(true);
+    setScanError("");
+    try {
+      const sampleUrl = `${import.meta.env.BASE_URL}sample-receipt.png`;
+      const response = await fetch(sampleUrl);
+      let file = null;
+      if (response.ok) {
+        const blob = await response.blob();
+        if (!blob.type || blob.type.startsWith("image/")) {
+          file = new File([blob], "sample-receipt.png", { type: blob.type || "image/png" });
+        }
+      } else if (response.status !== 404) {
+        throw new Error(`The bundled sample receipt could not be loaded (HTTP ${response.status}).`);
+      }
+
+      if (!file) {
+        const sample = await createSampleReceipt("authentic");
+        file = sample.file;
+      }
+      if (sampleRequestId !== quickSampleRequestRef.current) return;
+      await analyzeFile(file);
+    } catch (error) {
+      if (sampleRequestId === quickSampleRequestRef.current) {
+        setScanError(`The sample receipt could not be loaded: ${error.message}`);
+      }
+    } finally {
+      if (sampleRequestId === quickSampleRequestRef.current) {
+        setQuickSampleId("");
+        setLoading(false);
+      }
+    }
+  };
+
   const analyzeFile = async (file, { receiptText, recordDuplicate = true } = {}) => {
     const requestId = requestIdRef.current + 1;
     requestIdRef.current = requestId;
     resultModalReturnFocusRef.current = document.activeElement;
-    summaryReturnFocusRef.current = document.activeElement;
     setScanResultModal(null);
     setShowSummaryModal(false);
     const objectUrl = URL.createObjectURL(file);
@@ -354,12 +356,21 @@ function App() {
       const onOcrProgress = (progress) => {
         if (requestId === requestIdRef.current) setOcrProgress(progress);
       };
-      const [report, audit] = await Promise.all([
-        analyzeReceipt(file, { recordDuplicate }),
-        receiptText === undefined
-          ? recognizeReceiptText(file, onOcrProgress)
-          : Promise.resolve(parseReceiptText(receiptText))
-      ]);
+      const audit = receiptText === undefined
+        ? await recognizeReceiptText(file, onOcrProgress)
+        : parseReceiptText(receiptText);
+      const validation = await validateReceiptImage(file, audit);
+      if (requestId !== requestIdRef.current) return false;
+      if (!validation.valid) {
+        setScannerMode("");
+        setScanError("");
+        setVerificationSummary({ isInvalid: true });
+        setShowSummaryModal(true);
+        releasePreview();
+        return false;
+      }
+
+      const report = await analyzeReceipt(file, { recordDuplicate });
       if (requestId !== requestIdRef.current) return false;
       const assessment = assessRisk({
         ela: report.ela,
@@ -413,7 +424,6 @@ function App() {
     setBatchTotal(files.length);
     setScanResultModal(null);
     setShowSummaryModal(false);
-    summaryReturnFocusRef.current = document.activeElement;
     setLoading(true);
     setOcrProgress(0);
 
@@ -422,37 +432,48 @@ function App() {
       for (const file of files) {
         if (requestId !== requestIdRef.current) return;
         try {
-          const [report, receiptAudit] = await Promise.all([
-            analyzeReceipt(file),
-            recognizeReceiptText(file, (progress) => {
-              if (requestId === requestIdRef.current) setOcrProgress(progress);
-            })
-          ]);
-          const assessment = assessRisk({
-            ela: report.ela,
-            metadata: report.metadata,
-            duplicate: report.duplicate,
-            simulation: "original",
-            receiptAudit
+          const receiptAudit = await recognizeReceiptText(file, (progress) => {
+            if (requestId === requestIdRef.current) setOcrProgress(progress);
           });
-          const metadataFlag = getMetadataFlag(report.metadata);
-          rows.push({
-            fileName: file.name || "Untitled receipt",
-            report,
-            receiptAudit,
-            assessment,
-            metadataFlag,
-            duplicateStatus: report.duplicate.isDuplicate
-              ? `Duplicate · ${report.duplicate.similarityPercent.toFixed(2)}%`
-              : report.duplicate.storageError ? "Vault unavailable" : "No match",
-            verdict: verdictForRisk(assessment.riskScore, report.duplicate.isDuplicate),
-            flagged: assessment.riskScore >= 0.35
-              || report.duplicate.isDuplicate
-              || Boolean(report.duplicate.storageError)
-              || receiptAudit.math.matches === false
-              || report.metadata.softwareMarkers.length > 0
-              || Boolean(report.metadata.dimensionHint)
-          });
+          const validation = await validateReceiptImage(file, receiptAudit);
+          if (requestId !== requestIdRef.current) return;
+          if (!validation.valid) {
+            rows.push({
+              fileName: file.name || "Untitled receipt",
+              invalidReceipt: true,
+              metadataFlag: "Not a receipt",
+              duplicateStatus: "Not scanned",
+              verdict: "Invalid object detected",
+              flagged: true
+            });
+          } else {
+            const report = await analyzeReceipt(file);
+            const assessment = assessRisk({
+              ela: report.ela,
+              metadata: report.metadata,
+              duplicate: report.duplicate,
+              simulation: "original",
+              receiptAudit
+            });
+            const metadataFlag = getMetadataFlag(report.metadata);
+            rows.push({
+              fileName: file.name || "Untitled receipt",
+              report,
+              receiptAudit,
+              assessment,
+              metadataFlag,
+              duplicateStatus: report.duplicate.isDuplicate
+                ? `Duplicate · ${report.duplicate.similarityPercent.toFixed(2)}%`
+                : report.duplicate.storageError ? "Vault unavailable" : "No match",
+              verdict: verdictForRisk(assessment.riskScore, report.duplicate.isDuplicate),
+              flagged: assessment.riskScore >= 0.35
+                || report.duplicate.isDuplicate
+                || Boolean(report.duplicate.storageError)
+                || receiptAudit.math.matches === false
+                || report.metadata.softwareMarkers.length > 0
+                || Boolean(report.metadata.dimensionHint)
+            });
+          }
         } catch (error) {
           rows.push({
             fileName: file.name || "Untitled receipt",
@@ -478,6 +499,9 @@ function App() {
             duplicate: highestRiskVerified.report.duplicate,
             riskScore: highestRiskVerified.assessment.riskScore
           }));
+          setShowSummaryModal(true);
+        } else if (rows.some((row) => row.invalidReceipt)) {
+          setVerificationSummary({ isInvalid: true });
           setShowSummaryModal(true);
         }
       }
@@ -683,7 +707,6 @@ function App() {
 
   const applySimulation = async (variant) => {
     if (!analysis || !previewUrl) return;
-    summaryReturnFocusRef.current = document.activeElement;
     setLoading(true);
     setScanError("");
     setShowSummaryModal(false);
@@ -796,17 +819,18 @@ function App() {
     closeSummaryModal();
   };
 
-  const closeSummaryModal = () => {
+  const closeSummaryModal = useCallback(() => {
+    const invalidSummary = Boolean(verificationSummary?.isInvalid);
     setShowSummaryModal(false);
     window.requestAnimationFrame(() => {
-      const returnTarget = summaryReturnFocusRef.current;
-      if (returnTarget?.isConnected && returnTarget.getClientRects().length > 0 && !returnTarget.disabled) {
-        returnTarget.focus();
+      if (invalidSummary) {
+        document.querySelector(".entry-upload-button")?.focus();
       } else {
-        (resultsRef.current || document.getElementById("page-title"))?.focus();
+        resultsRef.current?.focus();
+        resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
       }
     });
-  };
+  }, [verificationSummary?.isInvalid]);
 
   useEffect(() => {
     if (!showSummaryModal) return undefined;
@@ -834,7 +858,7 @@ function App() {
     };
     window.addEventListener("keydown", handleSummaryKeyDown);
     return () => window.removeEventListener("keydown", handleSummaryKeyDown);
-  }, [showSummaryModal]);
+  }, [showSummaryModal, closeSummaryModal]);
 
   useEffect(() => {
     if (!scanResultModal) return undefined;
@@ -878,6 +902,7 @@ function App() {
         receiptAudit
       })
     : null;
+  const extractedBillDetails = analysis ? getExtractedBillDetails(receiptAudit) : null;
   const batchComplete = batchTotal > 0 && batchResults.length === batchTotal;
   const batchRiskScore = Math.max(0, ...batchResults.map((item) => item.assessment?.riskScore ?? 0));
   const hasCompletedScan = Boolean(analysis || demoResult) || (batchComplete && batchResults.some((item) => item.assessment));
@@ -915,37 +940,9 @@ function App() {
     <div className="app-shell" data-theme-state={themeState}>
       <header className="topbar">
         <a className="brand" href="/" aria-label="ForgeShield home">
-          <svg className="brand-emblem" viewBox="0 0 64 64" role="img" aria-label="ForgeShield emblem">
-            <defs>
-              <linearGradient id="forge-gold" x1="5%" y1="8%" x2="95%" y2="92%">
-                <stop offset="0%" style={{ stopColor: "var(--accent-primary)" }} />
-                <stop offset="48%" style={{ stopColor: "var(--accent-metal)" }} />
-                <stop offset="100%" style={{ stopColor: "var(--accent-deep)" }} />
-              </linearGradient>
-              <linearGradient id="forge-metal" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#ffffff" stopOpacity=".72" />
-                <stop offset="50%" style={{ stopColor: "var(--accent-bright)" }} stopOpacity=".72" />
-                <stop offset="100%" stopColor="#17120a" stopOpacity=".92" />
-              </linearGradient>
-            </defs>
-            <path
-              className="emblem-glow"
-              d="M32 3 55 12v17c0 14.4-9.4 25.8-23 32C18.4 54.8 9 43.4 9 29V12L32 3Z"
-              fill="url(#forge-gold)"
-            />
-            <path
-              d="M32 8.5 50 15v14c0 11.4-7.1 20.7-18 26-10.9-5.3-18-14.6-18-26V15l18-6.5Z"
-              fill="#090b0f"
-              stroke="url(#forge-metal)"
-              strokeWidth="1.3"
-            />
-            <path d="m32 15 13 8-13 22-13-22 13-8Z" fill="url(#forge-gold)" />
-            <path d="m32 15 0 30 13-22-13-8Z" fill="#fff3c4" fillOpacity=".42" />
-            <path d="m19 23 13 8 13-8M25.5 34h13" fill="none" stroke="#fff7df" strokeOpacity=".78" strokeWidth="1.15" />
-            <path d="m13 14 5-2M51 14l-5-2M32 5v4" fill="none" stroke="var(--accent-bright)" strokeLinecap="round" strokeWidth="1.3" />
-          </svg>
+          <img className="brand-emblem" src="/logo.png" alt="" />
           <span className="brand-copy">
-            <strong>FORGE<span>SHIELD</span></strong>
+            <strong>F0RGE<span>SHIELD</span></strong>
             <small>RECEIPT FORENSICS</small>
           </span>
         </a>
@@ -955,6 +952,9 @@ function App() {
             {statusText}
           </div>
           <button className="reset-button" type="button" onClick={resetWorkspace}>Reset / New Scan</button>
+          <button className="try-sample-button" type="button" onClick={() => void runNavbarSample()} disabled={loading}>
+            {quickSampleId === "navbar" ? "Loading Sample..." : "Try with Sample"}
+          </button>
         </div>
       </header>
 
@@ -1161,7 +1161,7 @@ function App() {
           {showSummaryModal && verificationSummary && (
             <section
               id="verification-summary-dialog"
-              className={`verification-summary-dialog verification-summary-dialog--${verificationSummary.isHighRisk ? "red" : "green"}`}
+              className={`verification-summary-dialog verification-summary-dialog--${verificationSummary.isInvalid ? "invalid" : verificationSummary.isHighRisk ? "red" : "green"}`}
               role="dialog"
               aria-modal="true"
               aria-labelledby="verification-summary-title"
@@ -1176,48 +1176,63 @@ function App() {
               >
                 ×
               </button>
-              <div className="verification-risk-ring">
-                <svg
-                  key={`${verificationSummary.riskScore}-${verificationSummary.isHighRisk}`}
-                  viewBox="0 0 136 136"
-                  role="img"
-                  aria-label={`${Math.round(verificationSummary.riskScore * 100)} percent risk`}
-                  style={{ "--risk-value": Math.round(verificationSummary.riskScore * 100) }}
-                >
-                  <circle className="verification-risk-ring-track" cx="68" cy="68" r="58" pathLength="100" />
-                  <circle className="verification-risk-ring-progress" cx="68" cy="68" r="58" pathLength="100" />
-                </svg>
-                <div className="verification-risk-ring-label">
-                  <strong>{Math.round(verificationSummary.riskScore * 100)}%</strong>
-                  <span>RISK</span>
-                </div>
-              </div>
-              <h2 id="verification-summary-title" className="verification-summary-title">
-                {verificationSummary.isDuplicate
-                  ? "Duplicate Found!"
-                  : verificationSummary.isTampered || verificationSummary.isHighRisk
-                    ? "High Risk!"
-                    : "Verified Authentic!"}
-              </h2>
-              <p className="verification-summary-copy">
-                {verificationSummary.isDuplicate
-                  ? `Already scanned earlier (Attempt #${verificationSummary.attemptNumber || 2}).`
-                  : verificationSummary.isTampered
-                    ? "A simulated edit was detected. Inspect the report for details."
-                    : verificationSummary.isHighRisk
-                      ? "Forensic anomalies detected. Inspect the report for details."
-                      : "No tampering or duplicates found."}
-              </p>
-              <div className="verification-summary-actions">
-                <button type="button" onClick={closeSummaryModal}>
-                  {verificationSummary.isHighRisk ? "OK, Inspect Issue" : "OK, View Report"}
-                </button>
-                {verificationSummary.isDuplicate && (
-                  <button className="verification-summary-secondary" type="button" onClick={handleTreatDuplicateAsNew}>
-                    Clear History &amp; Reset
-                  </button>
-                )}
-              </div>
+              {verificationSummary.isInvalid ? (
+                <>
+                  <span className="verification-invalid-icon" aria-hidden="true">!</span>
+                  <h2 id="verification-summary-title" className="verification-summary-title">Invalid Object Detected</h2>
+                  <p className="verification-summary-copy">
+                    This doesn&apos;t look like a receipt or bill. Please scan or upload a clear paper/digital receipt.
+                  </p>
+                  <div className="verification-summary-actions">
+                    <button type="button" onClick={closeSummaryModal}>Try Again</button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="verification-risk-ring">
+                    <svg
+                      key={`${verificationSummary.riskScore}-${verificationSummary.isHighRisk}`}
+                      viewBox="0 0 136 136"
+                      role="img"
+                      aria-label={`${Math.round(verificationSummary.riskScore * 100)} percent risk`}
+                      style={{ "--risk-value": Math.round(verificationSummary.riskScore * 100) }}
+                    >
+                      <circle className="verification-risk-ring-track" cx="68" cy="68" r="58" pathLength="100" />
+                      <circle className="verification-risk-ring-progress" cx="68" cy="68" r="58" pathLength="100" />
+                    </svg>
+                    <div className="verification-risk-ring-label">
+                      <strong>{Math.round(verificationSummary.riskScore * 100)}%</strong>
+                      <span>RISK</span>
+                    </div>
+                  </div>
+                  <h2 id="verification-summary-title" className="verification-summary-title">
+                    {verificationSummary.isDuplicate
+                      ? "Duplicate Found!"
+                      : verificationSummary.isTampered || verificationSummary.isHighRisk
+                        ? "High Risk!"
+                        : "Verified Authentic!"}
+                  </h2>
+                  <p className="verification-summary-copy">
+                    {verificationSummary.isDuplicate
+                      ? `Already scanned earlier (Attempt #${verificationSummary.attemptNumber || 2}).`
+                      : verificationSummary.isTampered
+                        ? "A simulated edit was detected. Inspect the report for details."
+                        : verificationSummary.isHighRisk
+                          ? "Forensic anomalies detected. Inspect the report for details."
+                          : "No tampering or duplicates found."}
+                  </p>
+                  <div className="verification-summary-actions">
+                    <button type="button" onClick={closeSummaryModal}>
+                      {verificationSummary.isHighRisk ? "OK, Inspect Issue" : "OK, View Report"}
+                    </button>
+                    {verificationSummary.isDuplicate && (
+                      <button className="verification-summary-secondary" type="button" onClick={handleTreatDuplicateAsNew}>
+                        Clear History &amp; Reset
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
             </section>
           )}
         </div>
@@ -1480,6 +1495,19 @@ function App() {
                       <strong>{Math.round(heatmapOpacity * 100)}%</strong>
                     </label>
                   )}
+                  {extractedBillDetails && (
+                    <section className="extracted-bill-details" aria-labelledby="extracted-bill-details-title">
+                      <div className="section-title"><span id="extracted-bill-details-title">EXTRACTED BILL DETAILS</span></div>
+                      <dl>
+                        {extractedBillDetails.map((detail) => (
+                          <div key={detail.label} className={detail.emphasized ? "receipt-detail-total" : ""}>
+                            <dt>{detail.label}</dt>
+                            <dd>{detail.value}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </section>
+                  )}
                 </div>
 
                 <div className="forensic-summary">
@@ -1558,7 +1586,13 @@ function App() {
                   </article>
 
                   <article className={`metadata-card duplicate-card ${analysis.duplicate.isDuplicate ? "duplicate-found" : ""}`}>
-                    <div className="section-title"><span>BROWSER DUPLICATE VAULT</span></div>
+                    <div className="section-title duplicate-card-heading">
+                      <span>BROWSER DUPLICATE VAULT</span>
+                      <button className="clear-vault-button" type="button" onClick={handleClearVault}>
+                        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 6h12M8 6V4h4v2m3 0-.7 10H5.7L5 6m3 3v4m4-4v4" /></svg>
+                        Clear Scan Vault
+                      </button>
+                    </div>
                     {analysis.duplicate.isDuplicate ? (
                       <>
                         <strong className="duplicate-status">Possible duplicate · {analysis.duplicate.similarityPercent.toFixed(2)}% match</strong>
@@ -1569,7 +1603,6 @@ function App() {
                     ) : <p>No receipt with 90% or higher <TermHint description="A perceptual hash is a visual fingerprint used to find similar-looking receipts, even when file bytes differ.">pHash</TermHint> similarity was found in the local vault.</p>}
                     <p className="vault-caption">Only perceptual hashes and timestamps are stored; images never leave this browser.</p>
                     {analysis.duplicate.storageError && <p className="metadata-warning">{analysis.duplicate.storageError}</p>}
-                    <button className="clear-vault-button" type="button" onClick={handleClearVault}>Clear Vault</button>
                     {vaultNotice && <small className="vault-notice" role="status">{vaultNotice}</small>}
                   </article>
                 </div>
